@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = ["crates/tilestore", "src-tauri"]
+default-members = ["crates/tilestore"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

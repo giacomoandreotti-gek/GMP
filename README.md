@@ -1,0 +1,60 @@
+# Gek Mission Planner (GMP)
+
+Pianificatore di missioni per Windows 10/11 con calcolo automatico del carburante e mappe offline.
+GMP è sviluppato da zero (non deriva da CombatFlite).
+
+## Cosa fa (versione 0.1)
+- Rotta con waypoint: clic sulla mappa, trascinamento, tabella modificabile (quota, KIAS, attesa).
+- Calcolo carburante per tratta: TAS da quota/KIAS, triangolo del vento con strati per quota,
+  consumo dipendente da quota, velocità e peso istantaneo, salita/discesa, attese, JOKER/BINGO.
+- Velivolo: **F-16C con dati STIMATI** (vedi sotto).
+- Mappe: **al massimo 2 sorgenti online** + offline illimitate in **MBTiles** (raster png/jpg/webp)
+  e **GeoTIFF** (RGB/grigi/palette, 8 o 16 bit). Ordinabili, con opacità.
+- Salvataggio missioni in file `.gmp` (JSON), salvataggio automatico dell'ultima sessione.
+- Unità lb / kg, coordinate in gradi decimali (cursore in gradi-primi-secondi).
+
+## Sviluppo
+Servono Node 20+ e Rust stabile. Su Windows anche "Microsoft C++ Build Tools" e WebView2 (già presente in Win 10/11).
+
+    npm install
+    npm test                  # test del core, GeoTIFF, sorgenti
+    cargo test -p tilestore   # test lettura MBTiles
+    npm run tauri dev         # app in sviluppo
+    npm run tauri build       # installer in target/release/bundle/nsis/
+
+Senza Tauri (`npm run dev`, nel browser) funziona tutto tranne le mappe offline.
+
+## Installer su GitHub
+Il workflow `.github/workflows/build-windows.yml` compila l'installer `.exe` (NSIS) su un runner Windows:
+da GitHub → Actions → "Build installer Windows" → Run workflow. L'installer è scaricabile dagli artifact.
+Senza firma del codice Windows SmartScreen mostra "editore sconosciuto": per uso tra amici basta "Esegui comunque".
+
+## Mappe offline
+- **MBTiles**: solo tile raster. I vettoriali (pbf) vengono rifiutati con un messaggio chiaro.
+- **GeoTIFF**: letti a blocchi (senza caricare il file in memoria). CRS supportati: WGS84/ETRS89/NAD83 (4326/4258/4269),
+  Web Mercator (3857), UTM WGS84 (326xx/327xx), UTM ETRS89 (258xx), LAEA Europa (3035).
+  Altri CRS: aggiungi la definizione in `src/map/geotiff.ts` (`registerCrs`).
+- Non supportati: GeoTIFF ruotati, dati di elevazione a 16 bit/float come sfondo.
+- **Prestazioni**: per file grandi serve una piramide di overview. Convertire con GDAL:
+
+      gdal_translate -of COG -co COMPRESS=DEFLATE input.tif output.tif
+
+  Senza overview, a zoom bassi i tile vengono lasciati vuoti (finestra di lettura oltre 40 Mpixel).
+
+## Limiti e note importanti
+- **Profilo F-16**: i numeri in `src/core/aircraft/f16.ts` sono stime per far girare il programma, NON dati ufficiali.
+  Confrontare con voli di prova nel simulatore e regolare `calibration` o la tabella `flowTable`.
+- Il calcolo è uno strumento di pianificazione, non certificato: per voli reali usare sempre i dati ufficiali del velivolo.
+- La conversione KIAS→TAS ignora la compressibilità (adeguata sotto circa M0.9).
+- **Mappe online**: rispettare le condizioni d'uso dei server. Il server tile di OpenStreetMap non è pensato per uso intensivo
+  da molte copie dell'app; per una distribuzione più ampia usare un provider con chiave o proprie mappe offline.
+
+## Struttura
+    src/core        calcolo (geodesia, atmosfera, vento, carburante, profili) — puro TypeScript, testato
+    src/map         sorgenti, MapLibre, lettura GeoTIFF e protocolli mbt:// e gtif://
+    src/ui          pannelli
+    crates/tilestore  lettura MBTiles e file a intervalli (Rust, testato)
+    src-tauri       guscio Tauri (comandi che collegano interfaccia e tilestore)
+
+## Prossimi passi
+Import/export `.miz` di DCS, altri velivoli, kneeboard PDF, profili tarati da log Tacview.
