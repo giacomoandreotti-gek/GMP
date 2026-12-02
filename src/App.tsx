@@ -10,6 +10,8 @@ import {
   addSource, loadSources, newSourceId, removeSource, moveSource, saveSources, updateSource, type MapSource,
 } from "./map/sources";
 import { attachGeoTiff, attachMbtiles, detach } from "./map/protocols";
+import { DEFAULT_TERRAIN, effectiveMode, type TerrainMode, type TerrainPrefs } from "./map/terrain";
+import { hgtClose, hgtOpenDir, pickFolder, type HgtInfo } from "./platform";
 import { SourcesPanel, type SourceStatus } from "./ui/SourcesPanel";
 import { WaypointTable, bullseyeText } from "./ui/WaypointTable";
 import { FuelPanel } from "./ui/FuelPanel";
@@ -29,14 +31,26 @@ function initialMission(): Mission {
   } catch { /* parte da zero */ }
   return newMission();
 }
-function initialPrefs(): { unit: FuelUnit; coordFormat: CoordFormat } {
+interface Prefs { unit: FuelUnit; coordFormat: CoordFormat; lockAll: boolean; asideW: number; bottomH: number; terrain: TerrainPrefs }
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+function initialPrefs(): Prefs {
+  const d: Prefs = { unit: "lb", coordFormat: "ddm", lockAll: false, asideW: 340, bottomH: 280, terrain: DEFAULT_TERRAIN };
   try {
     const p = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}");
     return {
       unit: p.unit === "kg" ? "kg" : "lb",
       coordFormat: ["dec", "dms", "ddm", "mgrs"].includes(p.coordFormat) ? p.coordFormat : "ddm",
+      lockAll: p.lockAll === true,
+      asideW: typeof p.asideW === "number" ? clamp(p.asideW, 240, 1000) : d.asideW,
+      bottomH: typeof p.bottomH === "number" ? clamp(p.bottomH, 110, 700) : d.bottomH,
+      terrain: {
+        mode: ["off", "online", "hgt", "both"].includes(p.terrain?.mode) ? p.terrain.mode : "off",
+        hgtDir: typeof p.terrain?.hgtDir === "string" ? p.terrain.hgtDir : null,
+        exag: typeof p.terrain?.exag === "number" ? clamp(p.terrain.exag, 1, 3) : DEFAULT_TERRAIN.exag,
+        view3d: p.terrain?.view3d === true,
+      },
     };
-  } catch { return { unit: "lb", coordFormat: "ddm" }; }
+  } catch { return d; }
 }
 
 const TOOL_HINT: Record<Tool, string> = {
@@ -51,12 +65,28 @@ const TOOL_HINT: Record<Tool, string> = {
 export default function App() {
   const [mission, setMission] = useState<Mission>(initialMission);
   const [prefs, setPrefs] = useState(initialPrefs);
-  const { unit, coordFormat } = prefs;
+  const { unit, coordFormat, lockAll } = prefs;
   const [activeId, setActiveId] = useState<string>(() => mission.flights[0].id);
   const [sources, setSources] = useState<MapSource[]>(loadSources);
   const [status, setStatus] = useState<Record<string, SourceStatus>>({});
   const [srcMsg, setSrcMsg] = useState<string | null>(null);
+  const [hgtInfo, setHgtInfo] = useState<HgtInfo | null>(null);
+  const [terrMsg, setTerrMsg] = useState<string | null>(null);
+  const terrain = prefs.terrain;
+  const patchTerrain = (t: Partial<TerrainPrefs>) => setPrefs((p) => ({ ...p, terrain: { ...p.terrain, ...t } }));
+  const openHgt = async (dir: string) => {
+    try { setHgtInfo(await hgtOpenDir(dir)); setTerrMsg(null); return true; }
+    catch (e) { setHgtInfo(null); setTerrMsg(String((e as Error)?.message ?? e)); return false; }
+  };
+  const onPickHgt = async () => {
+    const dir = await pickFolder();
+    if (dir && (await openHgt(dir))) patchTerrain({ hgtDir: dir, mode: terrain.mode === "off" || terrain.mode === "online" ? "both" : terrain.mode });
+  };
+  const onClearHgt = async () => { await hgtClose().catch(() => {}); setHgtInfo(null); patchTerrain({ hgtDir: null, mode: terrain.mode === "hgt" || terrain.mode === "both" ? "online" : terrain.mode }); };
+  useEffect(() => { if (isTauri && terrain.hgtDir) void openHgt(terrain.hgtDir); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const effTerrain = { mode: effectiveMode(terrain.mode, !!hgtInfo), exag: terrain.exag, view3d: terrain.view3d };
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>("none");
   const [zoneDraft, setZoneDraft] = useState<[number, number][]>([]);
   const [measure, setMeasure] = useState<[number, number][]>([]);
@@ -125,11 +155,29 @@ export default function App() {
   // ---- Minacce / zone / bullseye ----
   const changeThreat = (id: string, p: Partial<Threat>) => setMission((m) => ({ ...m, threats: m.threats.map((t) => (t.id === id ? { ...t, ...p } : t)) }));
   const changeZone = (id: string, p: Partial<Zone>) => setMission((m) => ({ ...m, zones: m.zones.map((z) => (z.id === id ? { ...z, ...p } : z)) }));
+  const mapZone = (id: string, fn: (pts: [number, number][]) => [number, number][]) =>
+    setMission((m) => ({ ...m, zones: m.zones.map((z) => (z.id === id ? { ...z, points: fn(z.points) } : z)) }));
+  const moveZoneVertex = (id: string, i: number, lat: number, lon: number) => mapZone(id, (p) => p.map((x, k) => (k === i ? [lat, lon] : x)));
+  const insertZoneVertex = (id: string, i: number, lat: number, lon: number) => mapZone(id, (p) => [...p.slice(0, i), [lat, lon], ...p.slice(i)]);
+  const removeZoneVertex = (id: string, i: number) => mapZone(id, (p) => (p.length > 3 ? p.filter((_, k) => k !== i) : p));
+  const moveZone = (id: string, dLat: number, dLon: number) => mapZone(id, (p) => p.map(([la, lo]) => [la + dLat, lo + dLon] as [number, number]));
   const finishZone = useCallback(() => {
     if (zoneDraft.length < 3) return;
     setMission((m) => ({ ...m, zones: [...m.zones, newZone(zoneDraft, m.zones.length + 1)] }));
     setZoneDraft([]); setTool("none"); setTab("thz");
   }, [zoneDraft]);
+  useEffect(() => { if (selectedZoneId && !mission.zones.some((z) => z.id === selectedZoneId)) setSelectedZoneId(null); }, [mission.zones, selectedZoneId]);
+
+  const startDrag = (kind: "v" | "h") => (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => setPrefs((p) => kind === "v"
+      ? { ...p, asideW: clamp(ev.clientX, 240, Math.min(1000, window.innerWidth - 320)) }
+      : { ...p, bottomH: clamp(window.innerHeight - ev.clientY, 110, Math.round(window.innerHeight * 0.75)) });
+    const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up);
+  };
 
   const chooseTool = (t: Tool) => { setTool((cur) => (cur === t ? "none" : t)); setZoneDraft([]); setMeasure([]); };
 
@@ -142,7 +190,7 @@ export default function App() {
       case "threat": setMission((m) => ({ ...m, threats: [...m.threats, newThreat(lat, lon, m.threats.length + 1)] })); setTab("thz"); break;
       case "zone": setZoneDraft((d) => [...d, [lat, lon]]); break;
       case "measure": setMeasure((m) => (m.length >= 2 ? [[lat, lon]] : [...m, [lat, lon]])); break;
-      case "bullseye": patchMission({ bullseye: { name: "BULLSEYE", lat, lon } }); setTool("none"); break;
+      case "bullseye": patchMission({ bullseye: { name: "BULLSEYE", lat, lon, locked: false } }); setTool("none"); break;
     }
   };
 
@@ -152,11 +200,14 @@ export default function App() {
       if (["INPUT", "SELECT", "TEXTAREA"].includes(t.tagName)) return;
       if (e.key === "Escape") { setTool("none"); setZoneDraft([]); setMeasure([]); }
       if (e.key === "Enter" && tool === "zone") finishZone();
-      if ((e.key === "Delete" || e.key === "Backspace") && selectedId) removeWp(selectedId);
+      if ((e.key === "Delete" || e.key === "Backspace") && selectedId) {
+        const w = active.waypoints.find((x) => x.id === selectedId);
+        if (w && !(lockAll || w.locked)) removeWp(selectedId);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedId, removeWp, tool, finishZone]);
+  }, [selectedId, removeWp, tool, finishZone, active, lockAll]);
 
   // ---- Sorgenti mappa ----
   const attached = useRef(new Set<string>());
@@ -250,7 +301,7 @@ export default function App() {
   const warnCount = views.reduce((n, v) => n + v.plan.warnings.length, 0);
 
   return (
-    <div className="app">
+    <div className="app" style={{ "--aside-w": `${prefs.asideW}px`, "--bottom-h": `${prefs.bottomH}px` } as React.CSSProperties}>
       <header>
         <b className="logo" title="Gek Mission Planner">GMP</b>
         <button onClick={() => { if (confirm("Scartare la missione corrente?")) { const m = newMission(); setMission(m); setActiveId(m.flights[0].id); setSelectedId(null); } }}>Nuova</button>
@@ -262,6 +313,8 @@ export default function App() {
         <button className={tool === "zone" ? "active" : ""} onClick={() => chooseTool("zone")}>＋ Zona</button>
         <button className={tool === "measure" ? "active" : ""} onClick={() => chooseTool("measure")}>Misura</button>
         <span className="sep" />
+        <button className={`lockall ${lockAll ? "active" : ""}`} onClick={() => setPrefs((p) => ({ ...p, lockAll: !p.lockAll }))}
+          title="Blocca tutti gli elementi della mappa: nessuno si sposta col mouse">{lockAll ? "🔒 Tutto bloccato" : "🔓 Blocca tutto"}</button>
         <button onClick={() => fitAll(mission)}>Inquadra tutto</button>
         <button onClick={() => { if (confirm(`Cancellare i waypoint di ${active.callsign}?`)) { setWps(() => []); patchFlight(active.id, { totWaypointId: null, timingMode: "takeoff" }); setSelectedId(null); } }}
           disabled={!active.waypoints.length}>Svuota volo</button>
@@ -282,22 +335,27 @@ export default function App() {
         <FlightPanel flights={mission.flights} activeId={active.id} unit={unit} onSelect={(id) => { setActiveId(id); setSelectedId(null); }}
           onAdd={addFlight} onDuplicate={duplicateFlight} onRemove={removeFlight} onChange={onFlightChange} />
         <MissionPanel mission={mission} coordFormat={coordFormat} onFormat={(f) => setPrefs((p) => ({ ...p, coordFormat: f }))}
-          onChange={patchMission} onPlaceBullseye={() => chooseTool("bullseye")} />
-        <SourcesPanel sources={sources} status={status} message={srcMsg}
+          onChange={patchMission} onPlaceBullseye={() => chooseTool("bullseye")} lockAll={lockAll} />
+        <SourcesPanel terrain={terrain} hgtInfo={hgtInfo} terrMsg={terrMsg} onTerrain={patchTerrain} onPickHgt={onPickHgt} onClearHgt={onClearHgt} sources={sources} status={status} message={srcMsg}
           onAddOnline={onAddOnline} onAddOffline={onAddOffline} onRemove={onRemoveSource}
           onMove={(id, d) => setSources((l) => moveSource(l, id, d))}
           onPatch={(id, p) => setSources((l) => updateSource(l, id, p))} onFit={onFitSource} />
       </aside>
 
+      <div className="vsplit" onPointerDown={startDrag("v")} title="Trascina per allargare o restringere il pannello" />
+
       <main>
-        <MapView sources={readySources} flights={views} activeId={active.id} threats={mission.threats} zones={mission.zones}
-          bullseye={mission.bullseye} unit={unit} magVarDeg={mission.magVarDeg} selectedId={selectedId} tool={tool}
+        <MapView terrain={effTerrain} sources={readySources} flights={views} activeId={active.id} threats={mission.threats} zones={mission.zones}
+          bullseye={mission.bullseye} unit={unit} magVarDeg={mission.magVarDeg} selectedId={selectedId} selectedZoneId={selectedZoneId} lockAll={lockAll} tool={tool}
           zoneDraft={zoneDraft} measure={measure} fitBounds={fit} onClick={onMapClick}
           onMoveWp={(id, la, lo) => changeWp(id, { lat: la, lon: lo })} onMoveThreat={(id, la, lo) => changeThreat(id, { lat: la, lon: lo })}
           onMoveBullseye={(la, lo) => setMission((m) => (m.bullseye ? { ...m, bullseye: { ...m.bullseye, lat: la, lon: lo } } : m))}
-          onSelectWp={setSelectedId} onCursor={(la, lo) => setCursor([la, lo])} />
+          onSelectWp={setSelectedId} onSelectZone={setSelectedZoneId} onMoveZoneVertex={moveZoneVertex} onMoveZone={moveZone}
+          onInsertZoneVertex={insertZoneVertex} onRemoveZoneVertex={removeZoneVertex} onCursor={(la, lo) => setCursor([la, lo])} />
         <div className="cursor">{curLabel}</div>
       </main>
+
+      <div className="hsplit" onPointerDown={startDrag("h")} title="Trascina per ridimensionare la tabella in basso" />
 
       <section className="bottom">
         <div className="tabs">
@@ -311,11 +369,11 @@ export default function App() {
         </div>
         <div className="tabbody">
           {tab === "wp" && <WaypointTable waypoints={active.waypoints} selectedId={selectedId} coordFormat={coordFormat} bullseye={mission.bullseye}
-            magVarDeg={mission.magVarDeg} onSelect={setSelectedId} onChange={changeWp} onMove={reorderWp} onRemove={removeWp} />}
+            magVarDeg={mission.magVarDeg} lockAll={lockAll} onSelect={setSelectedId} onChange={changeWp} onMove={reorderWp} onRemove={removeWp} />}
           {tab === "fuel" && <FuelPanel waypoints={active.waypoints} plan={activeView.plan} unit={unit} magVarDeg={mission.magVarDeg} />}
           {tab === "time" && <TimingPanel rows={timed} activeId={active.id} />}
           {tab === "thz" && <ThreatsZonesPanel threats={mission.threats} zones={mission.zones} coordFormat={coordFormat} bullseye={mission.bullseye}
-            magVarDeg={mission.magVarDeg} onThreat={changeThreat}
+            magVarDeg={mission.magVarDeg} lockAll={lockAll} selectedZoneId={selectedZoneId} onSelectZone={setSelectedZoneId} onThreat={changeThreat}
             onThreatRemove={(id) => setMission((m) => ({ ...m, threats: m.threats.filter((t) => t.id !== id) }))}
             onZone={changeZone} onZoneRemove={(id) => setMission((m) => ({ ...m, zones: m.zones.filter((z) => z.id !== id) }))} />}
         </div>

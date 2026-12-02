@@ -2,7 +2,11 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use tauri::ipc::Response;
 use tauri::State;
+use tilestore::hgt::{HgtInfo, HgtSet};
 use tilestore::{MbtilesInfo, MbtilesStore};
+
+#[derive(Default)]
+struct Hgt(Mutex<Option<HgtSet>>);
 
 #[derive(Default)]
 struct Stores(Mutex<HashMap<String, MbtilesStore>>);
@@ -35,6 +39,29 @@ fn mbtiles_tile(stores: State<Stores>, id: String, z: u8, x: u32, y: u32) -> Res
     Ok(Response::new(bytes))
 }
 
+/// Apre una cartella di file .hgt (SRTM) come sorgente di quote per il terreno 3D.
+#[tauri::command]
+fn hgt_open_dir(hgt: State<Hgt>, path: String) -> Result<HgtInfo, String> {
+    let set = HgtSet::open(&path).map_err(err)?;
+    let info = set.info().clone();
+    *hgt.0.lock().map_err(err)? = Some(set);
+    Ok(info)
+}
+
+#[tauri::command]
+fn hgt_close(hgt: State<Hgt>) -> Result<(), String> {
+    *hgt.0.lock().map_err(err)? = None;
+    Ok(())
+}
+
+/// Tile 256x256 RGBA (terrarium); risposta vuota = nessun dato HGT per quel tile.
+#[tauri::command]
+fn hgt_tile(hgt: State<Hgt>, z: u8, x: u32, y: u32) -> Result<Response, String> {
+    let guard = hgt.0.lock().map_err(err)?;
+    let set = guard.as_ref().ok_or("cartella HGT non aperta")?;
+    Ok(Response::new(set.terrarium_tile(z, x, y, 256).map_err(err)?.unwrap_or_default()))
+}
+
 #[tauri::command]
 fn file_size(path: String) -> Result<u64, String> {
     tilestore::file_size(&path).map_err(err)
@@ -61,10 +88,14 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Stores::default())
+        .manage(Hgt::default())
         .invoke_handler(tauri::generate_handler![
             mbtiles_open,
             mbtiles_close,
             mbtiles_tile,
+            hgt_open_dir,
+            hgt_close,
+            hgt_tile,
             file_size,
             file_read_range,
             read_text_file,

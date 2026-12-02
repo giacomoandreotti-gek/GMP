@@ -1,6 +1,7 @@
 import type { Mission, WindLayer } from "../core/types";
 import { COORD_FORMATS, type CoordFormat } from "../core/coords";
 import { CoordInput } from "./CoordInput";
+import { LockButton } from "./fields";
 
 interface Props {
   mission: Mission;
@@ -8,9 +9,10 @@ interface Props {
   onFormat: (f: CoordFormat) => void;
   onChange: (patch: Partial<Mission>) => void;
   onPlaceBullseye: () => void;
+  lockAll: boolean;
 }
 
-export function MissionPanel({ mission, coordFormat, onFormat, onChange, onPlaceBullseye }: Props) {
+export function MissionPanel({ mission, coordFormat, onFormat, onChange, onPlaceBullseye, lockAll }: Props) {
   const setWind = (i: number, patch: Partial<WindLayer>) =>
     onChange({ wind: mission.wind.map((w, k) => (k === i ? { ...w, ...patch } : w)) });
   const numField = (v: number, f: (n: number) => void, min?: number, max?: number, step = 1) => (
@@ -37,8 +39,9 @@ export function MissionPanel({ mission, coordFormat, onFormat, onChange, onPlace
       <h4>Bullseye</h4>
       {be ? (
         <div className="radiorow">
+          <LockButton locked={be.locked} forced={lockAll} onToggle={() => onChange({ bullseye: { ...be, locked: !be.locked } })} />
           <input style={{ width: 80 }} value={be.name} onChange={(e) => onChange({ bullseye: { ...be, name: e.target.value } })} />
-          <CoordInput lat={be.lat} lon={be.lon} format={coordFormat} width={170} onChange={(lat, lon) => onChange({ bullseye: { ...be, lat, lon } })} />
+          <CoordInput lat={be.lat} lon={be.lon} format={coordFormat} width={170} disabled={lockAll || be.locked} onChange={(lat, lon) => onChange({ bullseye: { ...be, lat, lon } })} />
           <button onClick={() => onChange({ bullseye: null })}>✕</button>
         </div>
       ) : <div className="hint">Nessun bullseye. Le posizioni sono mostrate come rotta/distanza da esso.</div>}

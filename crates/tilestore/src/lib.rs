@@ -1,5 +1,7 @@
 //! Accesso a mappe offline: archivi MBTiles (SQLite) e lettura a intervalli di file.
 
+pub mod hgt;
+
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde::Serialize;
 use std::fs::File;

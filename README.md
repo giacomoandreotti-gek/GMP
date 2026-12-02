@@ -3,7 +3,7 @@
 Pianificatore di missioni per Windows 10/11 con calcolo automatico del carburante e mappe offline.
 GMP è sviluppato da zero (non deriva da CombatFlite).
 
-## Cosa fa (versione 0.2)
+## Cosa fa (versione 0.3)
 - **Più voli per missione**, ciascuno con callsign, numero di velivoli, velivolo, armamento, radio, carburante e rotta; colori distinti.
 - **Waypoint tipizzati** (decollo, steerpoint, IP, bersaglio, egress, CAP, atterraggio): clic sulla mappa, trascinamento, tabella modificabile.
 - **Calcolo carburante** per tratta: TAS da quota/KIAS, triangolo del vento con strati per quota, consumo da quota/velocità/peso, salita/discesa, attese, JOKER/BINGO.
@@ -11,6 +11,9 @@ GMP è sviluppato da zero (non deriva da CombatFlite).
 - **Minacce** (SAM, AAA, caccia) con anello del raggio, **zone** poligonali, **bullseye** con anelli ogni 10 nm e posizioni come rotta/distanza.
 - **Strumento di misura** (rotta e distanza), variazione magnetica, formati coordinate: decimali, gradi-primi-secondi, gradi e primi (stile DCS) e MGRS, sia in lettura che in scrittura.
 - **Mappe**: al massimo 2 sorgenti online + offline illimitate in **MBTiles** (raster) e **GeoTIFF**, ordinabili e con opacità.
+- **Blocco degli elementi**: ogni waypoint, minaccia, zona e il bullseye ha un lucchetto, più «Blocca tutto» nella barra: gli elementi bloccati non si spostano per errore.
+- **Pannelli ridimensionabili**: trascinare il bordo destro del pannello sinistro e il bordo superiore della tabella in basso; le misure vengono ricordate.
+- **Terreno 3D**: vista inclinata con rilievo e ombreggiatura, esagerazione regolabile. Quote da DEM **online** (AWS Terrain Tiles), da **file HGT locali** (SRTM 1″ o 3″, cartella scelta dal pannello Mappe) o da entrambi (HGT dove ci sono, online altrove). Il DEM online non conta nel limite delle 2 sorgenti mappa.
 - Missioni in file `.gmp` (JSON). I file della versione 0.1 si aprono e vengono convertiti.
 - Profilo velivolo: **F-16C con dati STIMATI** (le tabelle reali si caricheranno da file in una fase successiva).
 
@@ -41,6 +44,11 @@ Senza firma del codice Windows SmartScreen mostra "editore sconosciuto": per uso
       gdal_translate -of COG -co COMPRESS=DEFLATE input.tif output.tif
 
   Senza overview, a zoom bassi i tile vengono lasciati vuoti (finestra di lettura oltre 40 Mpixel).
+
+## Terreno 3D
+- File HGT: nome tipo `N37E032.hgt` (angolo sud-ovest), 3601×3601 (1″) o 1201×1201 (3″), cartella non ricorsiva. Gli HGT si scaricano p.es. da USGS EarthExplorer (SRTM).
+- Senza HGT per una zona, la modalità «solo HGT» mostra quota zero; «HGT + online» ripiega sul DEM online (serve rete).
+- Tasto destro + trascinamento sulla mappa per inclinare e ruotare.
 
 ## Limiti e note importanti
 - **Profilo F-16**: i numeri in `src/core/aircraft/f16.ts` sono stime per far girare il programma, NON dati ufficiali.

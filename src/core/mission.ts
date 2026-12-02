@@ -56,15 +56,16 @@ export function newWaypoint(lat: number, lon: number, index: number, prev?: Wayp
     altFt: prev?.altFt ?? 0,
     kias: prev?.kias ?? 350,
     holdMin: 0,
+    locked: false,
   };
 }
 
 export function newThreat(lat: number, lon: number, n: number, kind: ThreatKind = "sam"): Threat {
-  return { id: newId("th"), name: `THR${n}`, kind, lat, lon, rangeNm: kind === "aaa" ? 3 : 20 };
+  return { id: newId("th"), name: `THR${n}`, kind, lat, lon, rangeNm: kind === "aaa" ? 3 : 20, locked: false };
 }
 
 export function newZone(points: [number, number][], n: number, kind: ZoneKind = "restricted"): Zone {
-  return { id: newId("zn"), name: `ZONE${n}`, kind, points };
+  return { id: newId("zn"), name: `ZONE${n}`, kind, points, locked: false };
 }
 
 export const serializeMission = (m: Mission) => JSON.stringify(m, null, 2);
@@ -81,6 +82,7 @@ function parseWaypoint(w: any, i: number, total: number): Waypoint {
     kind: oneOf(w?.kind, WP_KINDS, defKind),
     lat: num(w?.lat, 0), lon: num(w?.lon, 0),
     altFt: num(w?.altFt, 0), kias: num(w?.kias, 350), holdMin: num(w?.holdMin, 0),
+    locked: w?.locked === true,
   };
 }
 
@@ -124,7 +126,7 @@ export function parseMission(json: string): Mission {
   if (raw.version !== 2 || !Array.isArray(raw.flights)) throw new Error("File di missione non valido o di versione non supportata");
 
   const be: Bullseye | null = raw.bullseye && Number.isFinite(raw.bullseye.lat) && Number.isFinite(raw.bullseye.lon)
-    ? { name: str(raw.bullseye.name, "BULLSEYE"), lat: raw.bullseye.lat, lon: raw.bullseye.lon } : null;
+    ? { name: str(raw.bullseye.name, "BULLSEYE"), lat: raw.bullseye.lat, lon: raw.bullseye.lon, locked: raw.bullseye.locked === true } : null;
   const flights: Flight[] = raw.flights.map((f: any, i: number) => parseFlight(f, i));
   return {
     version: 2,
@@ -135,11 +137,12 @@ export function parseMission(json: string): Mission {
     flights: flights.length ? flights : base.flights,
     threats: (Array.isArray(raw.threats) ? raw.threats : []).map((t: any, i: number): Threat => ({
       id: str(t?.id, newId("th")), name: str(t?.name, `THR${i + 1}`), kind: oneOf(t?.kind, THREAT_KINDS, "sam"),
-      lat: num(t?.lat, 0), lon: num(t?.lon, 0), rangeNm: Math.max(0, num(t?.rangeNm, 20)),
+      lat: num(t?.lat, 0), lon: num(t?.lon, 0), rangeNm: Math.max(0, num(t?.rangeNm, 20)), locked: t?.locked === true,
     })),
     zones: (Array.isArray(raw.zones) ? raw.zones : []).map((z: any, i: number): Zone => ({
       id: str(z?.id, newId("zn")), name: str(z?.name, `ZONE${i + 1}`), kind: oneOf(z?.kind, ZONE_KINDS, "restricted"),
       points: (Array.isArray(z?.points) ? z.points : []).filter((p: any) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).map((p: any) => [p[0], p[1]] as [number, number]),
+      locked: z?.locked === true,
     })).filter((z: Zone) => z.points.length >= 3),
   };
 }

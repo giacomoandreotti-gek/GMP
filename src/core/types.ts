@@ -22,6 +22,8 @@ export interface Waypoint {
   kias: number;
   /** Minuti di attesa/combattimento su questo waypoint. */
   holdMin: number;
+  /** Bloccato: non si sposta col mouse. */
+  locked: boolean;
 }
 
 export interface WindLayer {
@@ -65,7 +67,7 @@ export const THREAT_KINDS: { id: ThreatKind; label: string; color: string }[] = 
   { id: "fighter", label: "Caccia / CAP nemica", color: "#d36bff" },
   { id: "other", label: "Altro", color: "#ffd24d" },
 ];
-export interface Threat { id: string; name: string; kind: ThreatKind; lat: number; lon: number; rangeNm: number }
+export interface Threat { id: string; name: string; kind: ThreatKind; lat: number; lon: number; rangeNm: number; locked: boolean }
 
 export type ZoneKind = "restricted" | "ops" | "danger" | "other";
 export const ZONE_KINDS: { id: ZoneKind; label: string; color: string }[] = [
@@ -75,9 +77,9 @@ export const ZONE_KINDS: { id: ZoneKind; label: string; color: string }[] = [
   { id: "other", label: "Altro", color: "#9aa8b8" },
 ];
 /** points: coppie [lat, lon]. */
-export interface Zone { id: string; name: string; kind: ZoneKind; points: [number, number][] }
+export interface Zone { id: string; name: string; kind: ZoneKind; points: [number, number][]; locked: boolean }
 
-export interface Bullseye { name: string; lat: number; lon: number }
+export interface Bullseye { name: string; lat: number; lon: number; locked: boolean }
 
 export interface Mission {
   version: 2;

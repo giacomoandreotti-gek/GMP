@@ -9,7 +9,7 @@ import { flightTimes, fmtClock, parseClock, syncReport } from "./timing";
 import { formatCoord, parseCoord } from "./coords";
 
 const wp = (id: string, lat: number, lon: number, alt = 20000, kias = 350, hold = 0): Waypoint =>
-  ({ id, name: id, kind: "steerpoint", lat, lon, altFt: alt, kias, holdMin: hold });
+  ({ id, name: id, kind: "steerpoint", lat, lon, altFt: alt, kias, holdMin: hold, locked: false });
 
 describe("geo", () => {
   it("1 grado di latitudine = ~60 nm", () => {
@@ -202,14 +202,22 @@ describe("missione", () => {
   it("serializza e rilegge senza perdite", () => {
     const m = newMission();
     m.flights[0].waypoints = [wp("A", 41.1, 12.2), wp("B", 42, 13)];
-    m.bullseye = { name: "BULL", lat: 36, lon: 35 };
-    m.threats = [{ id: "t1", name: "SA-6", kind: "sam", lat: 35, lon: 36, rangeNm: 13 }];
-    m.zones = [{ id: "z1", name: "Z", kind: "restricted", points: [[1, 1], [1, 2], [2, 2]] }];
+    m.bullseye = { name: "BULL", lat: 36, lon: 35, locked: true };
+    m.threats = [{ id: "t1", name: "SA-6", kind: "sam", lat: 35, lon: 36, rangeNm: 13, locked: true }];
+    m.zones = [{ id: "z1", name: "Z", kind: "restricted", points: [[1, 1], [1, 2], [2, 2]], locked: true }];
     const back = parseMission(serializeMission(m));
     expect(back.flights[0].waypoints[1].lat).toBe(42);
     expect(back.bullseye?.name).toBe("BULL");
     expect(back.threats[0].rangeNm).toBe(13);
     expect(back.zones[0].points).toHaveLength(3);
+    expect([back.bullseye?.locked, back.threats[0].locked, back.zones[0].locked, back.flights[0].waypoints[0].locked]).toEqual([true, true, true, false]);
+  });
+  it("i file senza campo locked si aprono sbloccati", () => {
+    const m = newMission();
+    m.flights[0].waypoints = [wp("A", 1, 2)];
+    const raw = JSON.parse(serializeMission(m));
+    delete raw.flights[0].waypoints[0].locked;
+    expect(parseMission(JSON.stringify(raw)).flights[0].waypoints[0].locked).toBe(false);
   });
   it("migra i file v1 (un solo volo)", () => {
     const v1 = JSON.stringify({ version: 1, name: "Vecchia", aircraftId: "f16c", startFuelLb: 6000,
@@ -227,7 +235,7 @@ describe("missione", () => {
   it("scarta le zone con meno di 3 punti e un TOT che punta a un waypoint inesistente", () => {
     const m = newMission();
     m.flights[0].timingMode = "tot"; m.flights[0].totWaypointId = "inesistente";
-    m.zones = [{ id: "z", name: "Z", kind: "ops", points: [[0, 0], [1, 1]] }];
+    m.zones = [{ id: "z", name: "Z", kind: "ops", points: [[0, 0], [1, 1]], locked: false }];
     const back = parseMission(serializeMission(m));
     expect(back.zones).toHaveLength(0);
     expect(back.flights[0].timingMode).toBe("takeoff");

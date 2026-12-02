@@ -13,6 +13,14 @@ export const mbtilesOpen = (id: string, path: string) => invoke<MbtilesInfo>("mb
 export const mbtilesClose = (id: string) => invoke<void>("mbtiles_close", { id });
 export const mbtilesTile = (id: string, z: number, x: number, y: number) =>
   invoke<ArrayBuffer>("mbtiles_tile", { id, z, x, y });
+export interface HgtInfo { files: number; bounds: [number, number, number, number]; sizes: number[]; }
+export const hgtOpenDir = (path: string) => invoke<HgtInfo>("hgt_open_dir", { path });
+export const hgtClose = () => invoke<void>("hgt_close");
+export const hgtTile = (z: number, x: number, y: number) => invoke<ArrayBuffer>("hgt_tile", { z, x, y });
+export async function pickFolder(): Promise<string | null> {
+  const r = await open({ directory: true, multiple: false });
+  return typeof r === "string" ? r : null;
+}
 export const fileSize = (path: string) => invoke<number>("file_size", { path });
 export const fileReadRange = (path: string, offset: number, len: number) =>
   invoke<ArrayBuffer>("file_read_range", { path, offset, len });

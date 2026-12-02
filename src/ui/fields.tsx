@@ -33,3 +33,13 @@ export function ClockInput({ min, onChange, w = 80 }: { min: number; onChange: (
     onChange={(e) => setText(e.target.value)} onBlur={commit}
     onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />;
 }
+
+/** Lucchetto per bloccare/sbloccare un elemento. `forced` = blocco globale attivo. */
+export function LockButton({ locked, forced, onToggle }: { locked: boolean; forced?: boolean; onToggle: () => void }) {
+  return (
+    <button className={`lock ${locked || forced ? "on" : ""}`} onClick={(e) => { e.stopPropagation(); onToggle(); }}
+      title={forced ? "Bloccato dal pulsante «Blocca tutto»" : locked ? "Bloccato: clic per sbloccare" : "Sbloccato: clic per bloccare"}>
+      {locked || forced ? "🔒" : "🔓"}
+    </button>
+  );
+}
