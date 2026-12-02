@@ -48,3 +48,29 @@ export function greatCircleLine(
   }
   return out;
 }
+
+/** Punto raggiunto partendo da (lat,lon) con rotta vera `brgDeg` per `distNm` miglia. */
+export function destination(lat: number, lon: number, brgDeg: number, distNm: number): { lat: number; lon: number } {
+  const d = distNm / EARTH_RADIUS_NM, b = rad(brgDeg), p1 = rad(lat), l1 = rad(lon);
+  const p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(b));
+  const l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+  return { lat: deg(p2), lon: ((deg(l2) + 540) % 360) - 180 };
+}
+
+/** Poligono chiuso (lon, lat) che approssima un cerchio di raggio `rNm`. */
+export function circlePolygon(lat: number, lon: number, rNm: number, steps = 64): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i <= steps; i++) {
+    const p = destination(lat, lon, (i / steps) * 360, rNm);
+    out.push([p.lon, p.lat]);
+  }
+  return out;
+}
+
+/** Rotta (vera, DAL punto di riferimento verso il punto) e distanza, come si legge dal bullseye. */
+export function fromReference(refLat: number, refLon: number, lat: number, lon: number): { brgDeg: number; distNm: number } {
+  return { brgDeg: initialBearing(refLat, refLon, lat, lon), distNm: distanceNm(refLat, refLon, lat, lon) };
+}
+
+/** Rotta magnetica da rotta vera (variazione positiva a est). */
+export const toMagnetic = (trueDeg: number, magVarDeg: number) => norm360(trueDeg - magVarDeg);

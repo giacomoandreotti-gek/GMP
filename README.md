@@ -3,15 +3,16 @@
 Pianificatore di missioni per Windows 10/11 con calcolo automatico del carburante e mappe offline.
 GMP è sviluppato da zero (non deriva da CombatFlite).
 
-## Cosa fa (versione 0.1)
-- Rotta con waypoint: clic sulla mappa, trascinamento, tabella modificabile (quota, KIAS, attesa).
-- Calcolo carburante per tratta: TAS da quota/KIAS, triangolo del vento con strati per quota,
-  consumo dipendente da quota, velocità e peso istantaneo, salita/discesa, attese, JOKER/BINGO.
-- Velivolo: **F-16C con dati STIMATI** (vedi sotto).
-- Mappe: **al massimo 2 sorgenti online** + offline illimitate in **MBTiles** (raster png/jpg/webp)
-  e **GeoTIFF** (RGB/grigi/palette, 8 o 16 bit). Ordinabili, con opacità.
-- Salvataggio missioni in file `.gmp` (JSON), salvataggio automatico dell'ultima sessione.
-- Unità lb / kg, coordinate in gradi decimali (cursore in gradi-primi-secondi).
+## Cosa fa (versione 0.2)
+- **Più voli per missione**, ciascuno con callsign, numero di velivoli, velivolo, armamento, radio, carburante e rotta; colori distinti.
+- **Waypoint tipizzati** (decollo, steerpoint, IP, bersaglio, egress, CAP, atterraggio): clic sulla mappa, trascinamento, tabella modificabile.
+- **Calcolo carburante** per tratta: TAS da quota/KIAS, triangolo del vento con strati per quota, consumo da quota/velocità/peso, salita/discesa, attese, JOKER/BINGO.
+- **Tempi**: ora di decollo oppure TOT su un waypoint (il decollo si ricava), scarto dal TOT e fattore di velocità, sincronizzazione tra voli.
+- **Minacce** (SAM, AAA, caccia) con anello del raggio, **zone** poligonali, **bullseye** con anelli ogni 10 nm e posizioni come rotta/distanza.
+- **Strumento di misura** (rotta e distanza), variazione magnetica, formati coordinate: decimali, gradi-primi-secondi, gradi e primi (stile DCS) e MGRS, sia in lettura che in scrittura.
+- **Mappe**: al massimo 2 sorgenti online + offline illimitate in **MBTiles** (raster) e **GeoTIFF**, ordinabili e con opacità.
+- Missioni in file `.gmp` (JSON). I file della versione 0.1 si aprono e vengono convertiti.
+- Profilo velivolo: **F-16C con dati STIMATI** (le tabelle reali si caricheranno da file in una fase successiva).
 
 ## Sviluppo
 Servono Node 20+ e Rust stabile. Su Windows anche "Microsoft C++ Build Tools" e WebView2 (già presente in Win 10/11).
@@ -57,4 +58,4 @@ Senza firma del codice Windows SmartScreen mostra "editore sconosciuto": per uso
     src-tauri       guscio Tauri (comandi che collegano interfaccia e tilestore)
 
 ## Prossimi passi
-Import/export `.miz` di DCS, altri velivoli, kneeboard PDF, profili tarati da log Tacview.
+Caricamento tabelle performance da file e esportazione GPX/KML; import/export `.miz` di DCS; kneeboard e brief in PDF; aeroporti e radioaiuti; meteo reale.

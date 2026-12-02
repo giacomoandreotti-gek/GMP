@@ -1,37 +1,50 @@
-import type { Waypoint } from "../core/types";
+import type { Bullseye, Waypoint } from "../core/types";
+import { WP_KINDS, type WpKind } from "../core/types";
+import { fromReference, toMagnetic } from "../core/geo";
+import type { CoordFormat } from "../core/coords";
+import { CoordInput } from "./CoordInput";
+import { Num } from "./fields";
 
 interface Props {
   waypoints: Waypoint[];
   selectedId: string | null;
+  coordFormat: CoordFormat;
+  bullseye: Bullseye | null;
+  magVarDeg: number;
   onSelect: (id: string) => void;
   onChange: (id: string, patch: Partial<Waypoint>) => void;
   onMove: (id: string, d: -1 | 1) => void;
   onRemove: (id: string) => void;
 }
 
-function Num({ value, onChange, step = 1, min, max, w = 70 }:
-  { value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; w?: number }) {
-  return <input type="number" style={{ width: w }} value={Number.isFinite(value) ? value : ""} step={step} min={min} max={max}
-    onChange={(e) => { const v = e.target.valueAsNumber; if (Number.isFinite(v)) onChange(v); }} />;
+export function bullseyeText(be: Bullseye | null, lat: number, lon: number, magVar: number): string {
+  if (!be) return "—";
+  const r = fromReference(be.lat, be.lon, lat, lon);
+  return `${String(Math.round(toMagnetic(r.brgDeg, magVar)) % 360).padStart(3, "0")}/${Math.round(r.distNm)}`;
 }
 
-export function WaypointTable({ waypoints, selectedId, onSelect, onChange, onMove, onRemove }: Props) {
+export function WaypointTable({ waypoints, selectedId, coordFormat, bullseye, magVarDeg, onSelect, onChange, onMove, onRemove }: Props) {
   if (waypoints.length === 0) {
-    return <div className="empty">Nessun waypoint. Premi <b>＋ Waypoint</b> nella barra e fai clic sulla mappa per tracciare la rotta (il primo è la partenza).</div>;
+    return <div className="empty">Nessun waypoint per questo volo. Premi <b>＋ Waypoint</b> nella barra e fai clic sulla mappa (il primo è il decollo).</div>;
   }
   return (
     <table className="grid">
-      <thead><tr><th>#</th><th>Nome</th><th>Lat °</th><th>Lon °</th><th>Quota ft</th><th>KIAS</th><th>Attesa min</th><th></th></tr></thead>
+      <thead><tr><th>#</th><th>Nome</th><th>Tipo</th><th>Coordinate</th><th>Quota ft</th><th>KIAS</th><th>Attesa min</th><th>{bullseye ? bullseye.name : "Bullseye"}</th><th></th></tr></thead>
       <tbody>
         {waypoints.map((w, i) => (
           <tr key={w.id} className={w.id === selectedId ? "sel" : ""} onClick={() => onSelect(w.id)}>
             <td>{i + 1}</td>
             <td><input style={{ width: 90 }} value={w.name} onChange={(e) => onChange(w.id, { name: e.target.value })} /></td>
-            <td><Num w={95} step={0.0001} min={-90} max={90} value={w.lat} onChange={(v) => onChange(w.id, { lat: v })} /></td>
-            <td><Num w={95} step={0.0001} min={-180} max={180} value={w.lon} onChange={(v) => onChange(w.id, { lon: v })} /></td>
+            <td>
+              <select value={w.kind} onChange={(e) => onChange(w.id, { kind: e.target.value as WpKind })}>
+                {WP_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+              </select>
+            </td>
+            <td><CoordInput lat={w.lat} lon={w.lon} format={coordFormat} width={coordFormat === "mgrs" ? 170 : 215} onChange={(la, lo) => onChange(w.id, { lat: la, lon: lo })} /></td>
             <td><Num step={500} min={0} max={60000} value={w.altFt} onChange={(v) => onChange(w.id, { altFt: v })} /></td>
             <td><Num w={60} step={10} min={80} max={700} value={w.kias} onChange={(v) => onChange(w.id, { kias: v })} /></td>
             <td><Num w={60} step={1} min={0} max={600} value={w.holdMin} onChange={(v) => onChange(w.id, { holdMin: v })} /></td>
+            <td className="mono">{bullseyeText(bullseye, w.lat, w.lon, magVarDeg)}</td>
             <td className="acts">
               <button onClick={(e) => { e.stopPropagation(); onMove(w.id, -1); }} disabled={i === 0}>↑</button>
               <button onClick={(e) => { e.stopPropagation(); onMove(w.id, 1); }} disabled={i === waypoints.length - 1}>↓</button>

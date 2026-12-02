@@ -1,8 +1,20 @@
 export type FuelUnit = "lb" | "kg";
 
+export type WpKind = "takeoff" | "steerpoint" | "ip" | "target" | "egress" | "cap" | "landing";
+export const WP_KINDS: { id: WpKind; label: string; short: string }[] = [
+  { id: "takeoff", label: "Decollo", short: "TO" },
+  { id: "steerpoint", label: "Steerpoint", short: "SP" },
+  { id: "ip", label: "IP", short: "IP" },
+  { id: "target", label: "Bersaglio", short: "TGT" },
+  { id: "egress", label: "Egress", short: "EGR" },
+  { id: "cap", label: "CAP / attesa", short: "CAP" },
+  { id: "landing", label: "Atterraggio", short: "LND" },
+];
+
 export interface Waypoint {
   id: string;
   name: string;
+  kind: WpKind;
   lat: number; // gradi decimali, WGS84
   lon: number;
   altFt: number; // quota in piedi (MSL)
@@ -18,18 +30,65 @@ export interface WindLayer {
   speedKt: number;
 }
 
-export interface Mission {
-  version: 1;
-  name: string;
+export interface Radio { name: string; freq: string }
+
+export type TimingMode = "takeoff" | "tot";
+
+export interface Flight {
+  id: string;
+  callsign: string;
   aircraftId: string;
+  /** Numero di velivoli del volo (informativo: il carburante è per singolo velivolo). */
+  count: number;
+  color: string;
   startFuelLb: number;
   storesWeightLb: number;
   startupTaxiLb: number;
   takeoffLb: number;
   bingoLb: number;
   jokerLb: number;
-  wind: WindLayer[];
+  loadout: string;
+  radios: Radio[];
+  /** "takeoff": ora di decollo data. "tot": ora su un waypoint data, il decollo si ricava. */
+  timingMode: TimingMode;
+  /** Minuti dalle 00:00 Zulu. */
+  takeoffMin: number;
+  totWaypointId: string | null;
+  totMin: number;
   waypoints: Waypoint[];
+}
+
+export type ThreatKind = "sam" | "aaa" | "fighter" | "other";
+export const THREAT_KINDS: { id: ThreatKind; label: string; color: string }[] = [
+  { id: "sam", label: "SAM", color: "#ff4d4d" },
+  { id: "aaa", label: "AAA", color: "#ff9a3c" },
+  { id: "fighter", label: "Caccia / CAP nemica", color: "#d36bff" },
+  { id: "other", label: "Altro", color: "#ffd24d" },
+];
+export interface Threat { id: string; name: string; kind: ThreatKind; lat: number; lon: number; rangeNm: number }
+
+export type ZoneKind = "restricted" | "ops" | "danger" | "other";
+export const ZONE_KINDS: { id: ZoneKind; label: string; color: string }[] = [
+  { id: "restricted", label: "Vietata", color: "#ff4d4d" },
+  { id: "ops", label: "Operazioni", color: "#4cc3ff" },
+  { id: "danger", label: "Pericolosa", color: "#ffb020" },
+  { id: "other", label: "Altro", color: "#9aa8b8" },
+];
+/** points: coppie [lat, lon]. */
+export interface Zone { id: string; name: string; kind: ZoneKind; points: [number, number][] }
+
+export interface Bullseye { name: string; lat: number; lon: number }
+
+export interface Mission {
+  version: 2;
+  name: string;
+  /** Variazione magnetica in gradi, positiva a est (rotta magnetica = vera - variazione). */
+  magVarDeg: number;
+  wind: WindLayer[];
+  bullseye: Bullseye | null;
+  flights: Flight[];
+  threats: Threat[];
+  zones: Zone[];
 }
 
 export interface LegResult {

@@ -1,4 +1,4 @@
-import type { FuelPlan, FuelStatus, LegResult, Mission, WaypointFuel } from "./types";
+import type { Flight, FuelPlan, FuelStatus, LegResult, WaypointFuel, WindLayer } from "./types";
 import { distanceNm, initialBearing } from "./geo";
 import { kiasToTas } from "./atmosphere";
 import { windAt, windTriangle } from "./wind";
@@ -24,14 +24,14 @@ export function fuelFlowLbHr(
   return baseFlow(p, altFt) * speedFactor * weightFactor * phaseFactor * p.calibration;
 }
 
-function statusFor(fuel: number, m: Mission): FuelStatus {
+function statusFor(fuel: number, m: Flight): FuelStatus {
   if (fuel <= 0) return "empty";
   if (fuel <= m.bingoLb) return "bingo";
   if (fuel <= m.jokerLb) return "joker";
   return "ok";
 }
 
-export function computeFuelPlan(m: Mission): FuelPlan {
+export function computeFuelPlan(m: Flight, wind: WindLayer[]): FuelPlan {
   const p = getAircraft(m.aircraftId);
   const wps = m.waypoints;
   const warnings: string[] = [];
@@ -68,7 +68,7 @@ export function computeFuelPlan(m: Mission): FuelPlan {
       const f = (s + 0.5) / SEGMENTS_PER_LEG;
       const alt = a.altFt + dAlt * f;
       const tas = kiasToTas(b.kias, alt);
-      const w = windAt(m.wind, alt);
+      const w = windAt(wind, alt);
       const tri = windTriangle(course, tas, w.dirFromDeg, w.speedKt);
       if (tri.windExceedsTas && s === 0) {
         warnings.push(`Tratta ${a.name} → ${b.name}: vento superiore alla TAS, risultato non affidabile.`);

@@ -1,44 +1,49 @@
-import type { FuelUnit, Mission, WindLayer } from "../core/types";
-import { AIRCRAFT, getAircraft } from "../core/aircraft";
-import { fromUnit, toUnit } from "./format";
+import type { Mission, WindLayer } from "../core/types";
+import { COORD_FORMATS, type CoordFormat } from "../core/coords";
+import { CoordInput } from "./CoordInput";
 
-interface Props { mission: Mission; unit: FuelUnit; onChange: (patch: Partial<Mission>) => void }
-
-function FuelInput({ label, lb, unit, onChange }: { label: string; lb: number; unit: FuelUnit; onChange: (lb: number) => void }) {
-  return (
-    <label>{label} ({unit})
-      <input type="number" step={unit === "kg" ? 50 : 100} min={0} value={Math.round(toUnit(lb, unit))}
-        onChange={(e) => { const v = e.target.valueAsNumber; if (Number.isFinite(v)) onChange(fromUnit(v, unit)); }} />
-    </label>
-  );
+interface Props {
+  mission: Mission;
+  coordFormat: CoordFormat;
+  onFormat: (f: CoordFormat) => void;
+  onChange: (patch: Partial<Mission>) => void;
+  onPlaceBullseye: () => void;
 }
 
-export function MissionPanel({ mission, unit, onChange }: Props) {
-  const ac = getAircraft(mission.aircraftId);
+export function MissionPanel({ mission, coordFormat, onFormat, onChange, onPlaceBullseye }: Props) {
   const setWind = (i: number, patch: Partial<WindLayer>) =>
     onChange({ wind: mission.wind.map((w, k) => (k === i ? { ...w, ...patch } : w)) });
   const numField = (v: number, f: (n: number) => void, min?: number, max?: number, step = 1) => (
     <input type="number" value={v} min={min} max={max} step={step} style={{ width: 70 }}
       onChange={(e) => { const n = e.target.valueAsNumber; if (Number.isFinite(n)) f(n); }} />
   );
+  const be = mission.bullseye;
   return (
     <div className="panel">
       <h3>Missione</h3>
       <label>Nome <input value={mission.name} onChange={(e) => onChange({ name: e.target.value })} /></label>
-      <label>Velivolo
-        <select value={mission.aircraftId} onChange={(e) => onChange({ aircraftId: e.target.value })}>
-          {Object.values(AIRCRAFT).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-        </select>
-      </label>
-      {ac.approximate && <div className="hint warnbox">Profilo con dati stimati, non ufficiali.</div>}
       <div className="two">
-        <FuelInput label="Carburante iniziale" lb={mission.startFuelLb} unit={unit} onChange={(v) => onChange({ startFuelLb: v })} />
-        <FuelInput label="Pesi esterni" lb={mission.storesWeightLb} unit={unit} onChange={(v) => onChange({ storesWeightLb: v })} />
-        <FuelInput label="Avviam. + rullaggio" lb={mission.startupTaxiLb} unit={unit} onChange={(v) => onChange({ startupTaxiLb: v })} />
-        <FuelInput label="Decollo" lb={mission.takeoffLb} unit={unit} onChange={(v) => onChange({ takeoffLb: v })} />
-        <FuelInput label="JOKER" lb={mission.jokerLb} unit={unit} onChange={(v) => onChange({ jokerLb: v })} />
-        <FuelInput label="BINGO" lb={mission.bingoLb} unit={unit} onChange={(v) => onChange({ bingoLb: v })} />
+        <label>Formato coordinate
+          <select value={coordFormat} onChange={(e) => onFormat(e.target.value as CoordFormat)}>
+            {COORD_FORMATS.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+          </select>
+        </label>
+        <label>Variazione magn. (°, E positiva)
+          <input type="number" step={0.1} min={-90} max={90} value={mission.magVarDeg}
+            onChange={(e) => { const v = e.target.valueAsNumber; if (Number.isFinite(v)) onChange({ magVarDeg: v }); }} />
+        </label>
       </div>
+
+      <h4>Bullseye</h4>
+      {be ? (
+        <div className="radiorow">
+          <input style={{ width: 80 }} value={be.name} onChange={(e) => onChange({ bullseye: { ...be, name: e.target.value } })} />
+          <CoordInput lat={be.lat} lon={be.lon} format={coordFormat} width={170} onChange={(lat, lon) => onChange({ bullseye: { ...be, lat, lon } })} />
+          <button onClick={() => onChange({ bullseye: null })}>✕</button>
+        </div>
+      ) : <div className="hint">Nessun bullseye. Le posizioni sono mostrate come rotta/distanza da esso.</div>}
+      <button onClick={onPlaceBullseye}>{be ? "Riposiziona sulla mappa" : "Posiziona sulla mappa"}</button>
+
       <h4>Vento (direzione DA cui soffia)</h4>
       <table className="grid small">
         <thead><tr><th>Quota ft</th><th>Dir °</th><th>Vel kt</th><th></th></tr></thead>
@@ -54,6 +59,7 @@ export function MissionPanel({ mission, unit, onChange }: Props) {
         </tbody>
       </table>
       <button onClick={() => onChange({ wind: [...mission.wind, { altFt: (mission.wind.at(-1)?.altFt ?? 0) + 10000, dirFromDeg: mission.wind.at(-1)?.dirFromDeg ?? 0, speedKt: mission.wind.at(-1)?.speedKt ?? 0 }] })}>+ Strato di vento</button>
+      <div className="hint">Il vento è comune a tutti i voli. Direzioni vere.</div>
     </div>
   );
 }

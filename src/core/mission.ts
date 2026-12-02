@@ -1,66 +1,156 @@
-import type { Mission, Waypoint } from "./types";
+import type { Bullseye, Flight, Mission, Radio, Threat, ThreatKind, Waypoint, WpKind, Zone, ZoneKind } from "./types";
 import { DEFAULT_AIRCRAFT_ID, getAircraft } from "./aircraft";
+import { THREAT_KINDS, WP_KINDS, ZONE_KINDS } from "./types";
 
 let counter = 0;
-export const newId = () => `wp${Date.now().toString(36)}${(counter++).toString(36)}`;
+export const newId = (p = "id") => `${p}${Date.now().toString(36)}${(counter++).toString(36)}`;
 
-export function newMission(): Mission {
-  const p = getAircraft(DEFAULT_AIRCRAFT_ID);
+export const FLIGHT_COLORS = ["#ffb020", "#4cc3ff", "#7be07b", "#ff7ad9", "#c9a0ff", "#ff8a5c"];
+
+export function newFlight(index: number, aircraftId = DEFAULT_AIRCRAFT_ID): Flight {
+  const p = getAircraft(aircraftId);
+  const names = ["Viper", "Hornet", "Falcon", "Eagle", "Raven", "Cobra"];
   return {
-    version: 1,
-    name: "Nuova missione",
+    id: newId("fl"),
+    callsign: `${names[index % names.length]} ${Math.floor(index / names.length) + 1}-1`,
     aircraftId: p.id,
+    count: 2,
+    color: FLIGHT_COLORS[index % FLIGHT_COLORS.length],
     startFuelLb: p.internalFuelLb,
     storesWeightLb: 0,
     startupTaxiLb: p.defaultStartupTaxiLb,
     takeoffLb: p.defaultTakeoffLb,
     bingoLb: 1500,
     jokerLb: 2200,
-    wind: [{ altFt: 0, dirFromDeg: 0, speedKt: 0 }],
+    loadout: "",
+    radios: [{ name: "UHF", freq: "" }, { name: "VHF", freq: "" }],
+    timingMode: "takeoff",
+    takeoffMin: 12 * 60,
+    totWaypointId: null,
+    totMin: 12 * 60 + 30,
     waypoints: [],
   };
 }
 
-export function newWaypoint(lat: number, lon: number, index: number, prev?: Waypoint): Waypoint {
+export function newMission(): Mission {
   return {
-    id: newId(),
-    name: index === 0 ? "DEP" : `WP${index}`,
-    lat, lon,
+    version: 2,
+    name: "Nuova missione",
+    magVarDeg: 0,
+    wind: [{ altFt: 0, dirFromDeg: 0, speedKt: 0 }],
+    bullseye: null,
+    flights: [newFlight(0)],
+    threats: [],
+    zones: [],
+  };
+}
+
+/** Tipo del nuovo waypoint in base alla posizione: primo = decollo, altri = steerpoint. */
+export function newWaypoint(lat: number, lon: number, index: number, prev?: Waypoint, kind?: WpKind): Waypoint {
+  const k: WpKind = kind ?? (index === 0 ? "takeoff" : "steerpoint");
+  const short = WP_KINDS.find((x) => x.id === k)!.short;
+  return {
+    id: newId("wp"),
+    name: k === "steerpoint" ? `WP${index}` : index === 0 ? "DEP" : `${short}${index}`,
+    kind: k, lat, lon,
     altFt: prev?.altFt ?? 0,
     kias: prev?.kias ?? 350,
     holdMin: 0,
   };
 }
 
-export function serializeMission(m: Mission): string {
-  return JSON.stringify(m, null, 2);
+export function newThreat(lat: number, lon: number, n: number, kind: ThreatKind = "sam"): Threat {
+  return { id: newId("th"), name: `THR${n}`, kind, lat, lon, rangeNm: kind === "aaa" ? 3 : 20 };
 }
 
-/** Valida e normalizza un file di missione. Lancia Error se non valido. */
+export function newZone(points: [number, number][], n: number, kind: ZoneKind = "restricted"): Zone {
+  return { id: newId("zn"), name: `ZONE${n}`, kind, points };
+}
+
+export const serializeMission = (m: Mission) => JSON.stringify(m, null, 2);
+
+const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+const str = (v: unknown, d: string) => (typeof v === "string" ? v : d);
+const oneOf = <T extends string>(v: unknown, all: readonly { id: T }[], d: T): T =>
+  all.some((a) => a.id === v) ? (v as T) : d;
+
+function parseWaypoint(w: any, i: number, total: number): Waypoint {
+  const defKind: WpKind = i === 0 ? "takeoff" : i === total - 1 ? "landing" : "steerpoint";
+  return {
+    id: str(w?.id, newId("wp")), name: str(w?.name, `WP${i}`),
+    kind: oneOf(w?.kind, WP_KINDS, defKind),
+    lat: num(w?.lat, 0), lon: num(w?.lon, 0),
+    altFt: num(w?.altFt, 0), kias: num(w?.kias, 350), holdMin: num(w?.holdMin, 0),
+  };
+}
+
+function parseFlight(raw: any, idx: number): Flight {
+  const d = newFlight(idx, getAircraft(str(raw?.aircraftId, DEFAULT_AIRCRAFT_ID)).id);
+  const wps: Waypoint[] = (Array.isArray(raw?.waypoints) ? raw.waypoints : []).map((w: any, i: number, a: any[]) => parseWaypoint(w, i, a.length));
+  const tot = typeof raw?.totWaypointId === "string" && wps.some((w) => w.id === raw.totWaypointId) ? raw.totWaypointId : null;
+  return {
+    ...d,
+    id: str(raw?.id, d.id), callsign: str(raw?.callsign, d.callsign), count: Math.max(1, Math.round(num(raw?.count, d.count))),
+    color: str(raw?.color, d.color),
+    startFuelLb: num(raw?.startFuelLb, d.startFuelLb), storesWeightLb: num(raw?.storesWeightLb, 0),
+    startupTaxiLb: num(raw?.startupTaxiLb, d.startupTaxiLb), takeoffLb: num(raw?.takeoffLb, d.takeoffLb),
+    bingoLb: num(raw?.bingoLb, d.bingoLb), jokerLb: num(raw?.jokerLb, d.jokerLb),
+    loadout: str(raw?.loadout, ""),
+    radios: Array.isArray(raw?.radios) ? raw.radios.map((r: any): Radio => ({ name: str(r?.name, ""), freq: str(r?.freq, "") })) : d.radios,
+    timingMode: raw?.timingMode === "tot" && tot ? "tot" : "takeoff",
+    takeoffMin: num(raw?.takeoffMin, d.takeoffMin),
+    totWaypointId: tot, totMin: num(raw?.totMin, d.totMin),
+    waypoints: wps,
+  };
+}
+
+/** Valida e normalizza un file di missione (v1 o v2). Lancia Error se non valido. */
 export function parseMission(json: string): Mission {
   const raw = JSON.parse(json);
-  if (!raw || raw.version !== 1 || !Array.isArray(raw.waypoints)) {
-    throw new Error("File di missione non valido o di versione non supportata");
-  }
-  getAircraft(raw.aircraftId);
-  const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+  if (!raw || typeof raw !== "object") throw new Error("File di missione non valido");
   const base = newMission();
+
+  // v1: un solo volo con i parametri a livello di missione
+  if (raw.version === 1) {
+    if (!Array.isArray(raw.waypoints)) throw new Error("File di missione non valido");
+    getAircraft(raw.aircraftId);
+    return {
+      ...base,
+      name: str(raw.name, base.name),
+      wind: Array.isArray(raw.wind) && raw.wind.length ? raw.wind : base.wind,
+      flights: [parseFlight({ ...raw, callsign: undefined }, 0)],
+    };
+  }
+  if (raw.version !== 2 || !Array.isArray(raw.flights)) throw new Error("File di missione non valido o di versione non supportata");
+
+  const be: Bullseye | null = raw.bullseye && Number.isFinite(raw.bullseye.lat) && Number.isFinite(raw.bullseye.lon)
+    ? { name: str(raw.bullseye.name, "BULLSEYE"), lat: raw.bullseye.lat, lon: raw.bullseye.lon } : null;
+  const flights: Flight[] = raw.flights.map((f: any, i: number) => parseFlight(f, i));
   return {
-    version: 1,
-    name: typeof raw.name === "string" ? raw.name : base.name,
-    aircraftId: raw.aircraftId,
-    startFuelLb: num(raw.startFuelLb, base.startFuelLb),
-    storesWeightLb: num(raw.storesWeightLb, 0),
-    startupTaxiLb: num(raw.startupTaxiLb, base.startupTaxiLb),
-    takeoffLb: num(raw.takeoffLb, base.takeoffLb),
-    bingoLb: num(raw.bingoLb, base.bingoLb),
-    jokerLb: num(raw.jokerLb, base.jokerLb),
+    version: 2,
+    name: str(raw.name, base.name),
+    magVarDeg: Math.max(-90, Math.min(90, num(raw.magVarDeg, 0))),
     wind: Array.isArray(raw.wind) && raw.wind.length ? raw.wind : base.wind,
-    waypoints: raw.waypoints.map((w: any, i: number): Waypoint => ({
-      id: typeof w.id === "string" ? w.id : newId(),
-      name: typeof w.name === "string" ? w.name : `WP${i}`,
-      lat: num(w.lat, 0), lon: num(w.lon, 0),
-      altFt: num(w.altFt, 0), kias: num(w.kias, 350), holdMin: num(w.holdMin, 0),
+    bullseye: be,
+    flights: flights.length ? flights : base.flights,
+    threats: (Array.isArray(raw.threats) ? raw.threats : []).map((t: any, i: number): Threat => ({
+      id: str(t?.id, newId("th")), name: str(t?.name, `THR${i + 1}`), kind: oneOf(t?.kind, THREAT_KINDS, "sam"),
+      lat: num(t?.lat, 0), lon: num(t?.lon, 0), rangeNm: Math.max(0, num(t?.rangeNm, 20)),
     })),
+    zones: (Array.isArray(raw.zones) ? raw.zones : []).map((z: any, i: number): Zone => ({
+      id: str(z?.id, newId("zn")), name: str(z?.name, `ZONE${i + 1}`), kind: oneOf(z?.kind, ZONE_KINDS, "restricted"),
+      points: (Array.isArray(z?.points) ? z.points : []).filter((p: any) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).map((p: any) => [p[0], p[1]] as [number, number]),
+    })).filter((z: Zone) => z.points.length >= 3),
+  };
+}
+
+/** Copia di un volo con nuovi identificatori (waypoint compresi). */
+export function cloneFlight(f: Flight, index: number): Flight {
+  const map = new Map<string, string>();
+  const waypoints = f.waypoints.map((w) => { const id = newId("wp"); map.set(w.id, id); return { ...w, id }; });
+  return {
+    ...f, id: newId("fl"), callsign: `${f.callsign} (copia)`, color: FLIGHT_COLORS[index % FLIGHT_COLORS.length],
+    radios: f.radios.map((r) => ({ ...r })), waypoints,
+    totWaypointId: f.totWaypointId ? map.get(f.totWaypointId) ?? null : null,
   };
 }

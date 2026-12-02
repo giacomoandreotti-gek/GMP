@@ -66,3 +66,34 @@ table.grid.small td, table.grid.small th { padding: 2px 4px; }
 .wp-marker.st-joker .dot { background: #ff8a00; } .wp-marker.st-bingo .dot, .wp-marker.st-empty .dot { background: var(--bad); }
 .wp-marker .lbl { background: #000b; color: #fff; padding: 1px 6px; border-radius: 4px; font-size: 11px; line-height: 1.25; white-space: nowrap; pointer-events: none; }
 .unit select { display: inline-block; }
+
+/* --- v2: voli, strumenti, minacce, zone --- */
+.banner.toolhint { background: #2a2208; color: #ffd98a; border-bottom: 1px solid #5a4710; display: flex; gap: 8px; align-items: center; }
+.banner.err { background: #2a0e0e; border-bottom: 1px solid #5a1f1f; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border-width: 2px; }
+.chip.active { background: #34465c; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.chip .swatch { margin-right: 0; }
+.tabinfo { color: var(--muted); padding-right: 8px; }
+.radiorow { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.radiorow select { max-width: 130px; }
+label.inline { display: inline-flex; gap: 4px; align-items: center; margin: 0; white-space: nowrap; }
+.panel label.inline input { display: inline; width: auto; margin: 0; }
+textarea { background: #0f141a; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; font: inherit; width: 100%; resize: vertical; margin-top: 2px; }
+input.bad { outline: 1px solid var(--bad); background: #2a1010; }
+.mono { font-family: Consolas, monospace; }
+.timing { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.timing h4 { margin: 0 0 6px; color: var(--muted); }
+.ok { color: var(--ok); margin: 6px 0; }
+.wp-marker .dot.k-target { border-radius: 3px; }
+.wp-marker .dot.k-ip { border-radius: 3px; transform: rotate(45deg); }
+.wp-marker .dot.k-takeoff, .wp-marker .dot.k-landing { border-radius: 6px; }
+.wp-marker .dot.k-cap { border-style: dashed; }
+.thr-marker { display: flex; align-items: center; gap: 4px; cursor: grab; }
+.thr-marker .tdot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #000; flex: none; }
+.thr-marker .lbl, .be-marker .lbl { background: #000b; color: #fff; padding: 1px 6px; border-radius: 4px; font-size: 11px; white-space: nowrap; pointer-events: none; }
+.be-marker { display: flex; align-items: center; gap: 4px; cursor: grab; }
+.be-marker .bdot { font-size: 22px; line-height: 1; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.zone-label { pointer-events: none; font-weight: 700; font-size: 12px; text-shadow: 0 0 3px #000, 0 0 3px #000; white-space: nowrap; }
+.measure-label { background: #fff; color: #000; padding: 1px 7px; border-radius: 10px; font-size: 12px; font-weight: 600; pointer-events: none; white-space: nowrap; }
