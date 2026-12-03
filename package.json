@@ -12,6 +12,7 @@
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",
     "@tauri-apps/plugin-dialog": "^2.0.0",
+    "fflate": "^0.8.3",
     "geotiff": "^2.1.3",
     "maplibre-gl": "^4.7.1",
     "mgrs": "^2.2.0",

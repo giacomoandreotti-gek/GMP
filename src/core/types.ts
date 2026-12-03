@@ -24,6 +24,8 @@ export interface Waypoint {
   holdMin: number;
   /** Bloccato: non si sposta col mouse. */
   locked: boolean;
+  /** Se importato da un .miz: indice del punto di rotta originale (serve per riscrivere il file). */
+  dcsIdx?: number;
 }
 
 export interface WindLayer {
@@ -51,6 +53,10 @@ export interface Flight {
   jokerLb: number;
   loadout: string;
   radios: Radio[];
+  /** Origine DCS (import da .miz): tipo di velivolo, id del gruppo e coalizione. */
+  dcsType?: string;
+  dcsGroupId?: number;
+  dcsCoalition?: string;
   /** "takeoff": ora di decollo data. "tot": ora su un waypoint data, il decollo si ricava. */
   timingMode: TimingMode;
   /** Minuti dalle 00:00 Zulu. */
@@ -81,6 +87,36 @@ export interface Zone { id: string; name: string; kind: ZoneKind; points: [numbe
 
 export interface Bullseye { name: string; lat: number; lon: number; locked: boolean }
 
+/** Meteo impostabile a mano o importato da DCS (.miz). La stessa struttura accoglierà il meteo reale. */
+export interface Weather {
+  source: "manual" | "dcs" | "real";
+  qnhHpa: number;
+  tempC: number;
+  visibilityM: number;
+  cloudPreset: string;
+  cloudBaseFt: number;
+  cloudThicknessFt: number;
+  cloudDensity: number;
+  /** Precipitazioni come in DCS: 0 nessuna, 1 pioggia, 2 temporale, 3 neve, 4 bufera di neve. */
+  precip: number;
+  fogEnabled: boolean;
+  fogVisibilityM: number;
+  fogThicknessFt: number;
+  dustEnabled: boolean;
+  dustVisibilityM: number;
+  /** Turbolenza al suolo, valore DCS grezzo. */
+  turbulence: number;
+}
+
+/** Collegamento a una missione DCS importata. */
+export interface DcsLink {
+  theatre: string;
+  fileName: string;
+  year: number; month: number; day: number;
+  /** Ora locale di inizio missione, secondi dalle 00:00. */
+  startTimeSec: number;
+}
+
 export interface Mission {
   version: 2;
   name: string;
@@ -91,6 +127,8 @@ export interface Mission {
   flights: Flight[];
   threats: Threat[];
   zones: Zone[];
+  weather?: Weather;
+  dcs?: DcsLink;
 }
 
 export interface LegResult {

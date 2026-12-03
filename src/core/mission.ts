@@ -1,4 +1,4 @@
-import type { Bullseye, Flight, Mission, Radio, Threat, ThreatKind, Waypoint, WpKind, Zone, ZoneKind } from "./types";
+import type { Bullseye, DcsLink, Flight, Mission, Radio, Threat, ThreatKind, Waypoint, Weather, WpKind, Zone, ZoneKind } from "./types";
 import { DEFAULT_AIRCRAFT_ID, getAircraft } from "./aircraft";
 import { THREAT_KINDS, WP_KINDS, ZONE_KINDS } from "./types";
 
@@ -68,6 +68,30 @@ export function newZone(points: [number, number][], n: number, kind: ZoneKind = 
   return { id: newId("zn"), name: `ZONE${n}`, kind, points, locked: false };
 }
 
+export function defaultWeather(): Weather {
+  return { source: "manual", qnhHpa: 1013.25, tempC: 15, visibilityM: 80000, cloudPreset: "", cloudBaseFt: 4000, cloudThicknessFt: 0, cloudDensity: 0,
+    precip: 0, fogEnabled: false, fogVisibilityM: 0, fogThicknessFt: 0, dustEnabled: false, dustVisibilityM: 0, turbulence: 0 };
+}
+
+function parseWeather(w: any): Weather | undefined {
+  if (!w || typeof w !== "object") return undefined;
+  const d = defaultWeather();
+  return {
+    source: w.source === "dcs" || w.source === "real" ? w.source : "manual",
+    qnhHpa: Math.max(870, Math.min(1090, num(w.qnhHpa, d.qnhHpa))), tempC: Math.max(-80, Math.min(60, num(w.tempC, d.tempC))),
+    visibilityM: Math.max(0, num(w.visibilityM, d.visibilityM)), cloudPreset: str(w.cloudPreset, ""),
+    cloudBaseFt: Math.max(0, num(w.cloudBaseFt, d.cloudBaseFt)), cloudThicknessFt: Math.max(0, num(w.cloudThicknessFt, 0)),
+    cloudDensity: Math.max(0, num(w.cloudDensity, 0)), precip: Math.max(0, Math.round(num(w.precip, 0))),
+    fogEnabled: w.fogEnabled === true, fogVisibilityM: Math.max(0, num(w.fogVisibilityM, 0)), fogThicknessFt: Math.max(0, num(w.fogThicknessFt, 0)),
+    dustEnabled: w.dustEnabled === true, dustVisibilityM: Math.max(0, num(w.dustVisibilityM, 0)), turbulence: Math.max(0, num(w.turbulence, 0)),
+  };
+}
+
+function parseDcsLink(l: any): DcsLink | undefined {
+  if (!l || typeof l !== "object" || typeof l.theatre !== "string") return undefined;
+  return { theatre: l.theatre, fileName: str(l.fileName, ""), year: num(l.year, 2000), month: num(l.month, 1), day: num(l.day, 1), startTimeSec: num(l.startTimeSec, 0) };
+}
+
 export const serializeMission = (m: Mission) => JSON.stringify(m, null, 2);
 
 const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
@@ -83,6 +107,7 @@ function parseWaypoint(w: any, i: number, total: number): Waypoint {
     lat: num(w?.lat, 0), lon: num(w?.lon, 0),
     altFt: num(w?.altFt, 0), kias: num(w?.kias, 350), holdMin: num(w?.holdMin, 0),
     locked: w?.locked === true,
+    ...(Number.isInteger(w?.dcsIdx) ? { dcsIdx: w.dcsIdx } : {}),
   };
 }
 
@@ -103,6 +128,9 @@ function parseFlight(raw: any, idx: number): Flight {
     takeoffMin: num(raw?.takeoffMin, d.takeoffMin),
     totWaypointId: tot, totMin: num(raw?.totMin, d.totMin),
     waypoints: wps,
+    ...(typeof raw?.dcsType === "string" ? { dcsType: raw.dcsType } : {}),
+    ...(Number.isInteger(raw?.dcsGroupId) ? { dcsGroupId: raw.dcsGroupId } : {}),
+    ...(typeof raw?.dcsCoalition === "string" ? { dcsCoalition: raw.dcsCoalition } : {}),
   };
 }
 
@@ -144,6 +172,8 @@ export function parseMission(json: string): Mission {
       points: (Array.isArray(z?.points) ? z.points : []).filter((p: any) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).map((p: any) => [p[0], p[1]] as [number, number]),
       locked: z?.locked === true,
     })).filter((z: Zone) => z.points.length >= 3),
+    ...(parseWeather(raw.weather) ? { weather: parseWeather(raw.weather) } : {}),
+    ...(parseDcsLink(raw.dcs) ? { dcs: parseDcsLink(raw.dcs) } : {}),
   };
 }
 

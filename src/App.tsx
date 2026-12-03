@@ -12,6 +12,12 @@ import {
 import { attachGeoTiff, attachMbtiles, detach } from "./map/protocols";
 import { DEFAULT_TERRAIN, effectiveMode, type TerrainMode, type TerrainPrefs } from "./map/terrain";
 import { hgtClose, hgtOpenDir, pickFolder, type HgtInfo } from "./platform";
+import { ImportMizDialog } from "./ui/ImportMizDialog";
+import { WeatherPanel } from "./ui/WeatherPanel";
+import { importFromMiz, readMiz, type ImportOptions, type MizFile } from "./dcs/miz";
+import { readFileBytes } from "./platform";
+import { ExportMenu } from "./ui/ExportMenu";
+import { runExport, type ExportKind } from "./exporter";
 import { SourcesPanel, type SourceStatus } from "./ui/SourcesPanel";
 import { WaypointTable, bullseyeText } from "./ui/WaypointTable";
 import { FuelPanel } from "./ui/FuelPanel";
@@ -298,6 +304,36 @@ export default function App() {
   const curLabel = cursor
     ? `${formatCoord(cursor[0], cursor[1], coordFormat)}${mission.bullseye ? `   ${mission.bullseye.name} ${bullseyeText(mission.bullseye, cursor[0], cursor[1], mission.magVarDeg)}` : ""}`
     : "—";
+  const [miz, setMiz] = useState<MizFile | null>(null);
+  const [mizPending, setMizPending] = useState<MizFile | null>(null);
+  const mizInput = useRef<HTMLInputElement>(null);
+  const loadMizBytes = (bytes: Uint8Array, name: string) => {
+    try { setMizPending(readMiz(bytes, name)); setFileMsg(null); } catch (e) { setFileMsg(`Impossibile aprire il .miz: ${(e as Error).message}`); }
+  };
+  const importMiz = async () => {
+    if (!isTauri) { mizInput.current?.click(); return; }
+    const path = await pickFile("Missione DCS", ["miz"]);
+    if (path) loadMizBytes(await readFileBytes(path), path.split(/[\\/]/).pop() ?? "missione.miz");
+  };
+  const confirmImport = (o: ImportOptions) => {
+    if (!mizPending) return;
+    try {
+      const r = importFromMiz(mizPending, o);
+      setMission(r.mission); setActiveId(r.mission.flights[0].id); setSelectedId(null); setSelectedZoneId(null);
+      setMiz(mizPending); setMizPending(null); fitAll(r.mission);
+      setInfoMsg(r.notes.join(" "));
+    } catch (e) { setFileMsg(`Importazione non riuscita: ${(e as Error).message}`); setMizPending(null); }
+  };
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const doExport = async (kind: ExportKind) => {
+    setExporting(true); setFileMsg(null);
+    try {
+      const msg = await runExport(kind, { miz, mission, timed, activeId: active.id, unit, coordFormat });
+      if (msg) { setInfoMsg(msg); setTimeout(() => setInfoMsg((m) => (m === msg ? null : m)), 8000); }
+    } catch (e) { setFileMsg(`Esportazione non riuscita: ${String((e as Error)?.message ?? e)}`); }
+    finally { setExporting(false); }
+  };
   const warnCount = views.reduce((n, v) => n + v.plan.warnings.length, 0);
 
   return (
@@ -306,7 +342,9 @@ export default function App() {
         <b className="logo" title="Gek Mission Planner">GMP</b>
         <button onClick={() => { if (confirm("Scartare la missione corrente?")) { const m = newMission(); setMission(m); setActiveId(m.flights[0].id); setSelectedId(null); } }}>Nuova</button>
         <button onClick={openMission}>Apri…</button>
+        <button onClick={importMiz} title="Importa una missione DCS (.miz)">Importa .miz…</button>
         <button onClick={saveMission}>Salva…</button>
+        <ExportMenu onExport={doExport} busy={exporting} />
         <span className="sep" />
         <button className={tool === "wp" ? "active" : ""} onClick={() => chooseTool("wp")}>＋ Waypoint</button>
         <button className={tool === "threat" ? "active" : ""} onClick={() => chooseTool("threat")}>＋ Minaccia</button>
@@ -321,13 +359,16 @@ export default function App() {
         <span className="grow" />
         <label className="unit">Unità <select value={unit} onChange={(e) => setPrefs((p) => ({ ...p, unit: e.target.value as FuelUnit }))}><option value="lb">lb</option><option value="kg">kg</option></select></label>
       </header>
-      {(tool !== "none" || fileMsg) && (
+      {(tool !== "none" || fileMsg || infoMsg) && (
         <div className={`banner ${fileMsg ? "err" : "toolhint"}`}>
-          {fileMsg ?? TOOL_HINT[tool]}
+          {fileMsg ?? (tool !== "none" ? TOOL_HINT[tool] : infoMsg)}
           {tool === "zone" && zoneDraft.length >= 3 && <button onClick={finishZone}>Chiudi zona ({zoneDraft.length} vertici)</button>}
           {tool === "zone" && zoneDraft.length > 0 && <button onClick={() => setZoneDraft([])}>Annulla</button>}
         </div>
       )}
+      <input ref={mizInput} type="file" accept=".miz" hidden
+        onChange={async (e) => { const f = e.target.files?.[0]; if (f) loadMizBytes(new Uint8Array(await f.arrayBuffer()), f.name); e.target.value = ""; }} />
+      {mizPending && <ImportMizDialog miz={mizPending} onCancel={() => setMizPending(null)} onImport={confirmImport} />}
       <input ref={fileInput} type="file" accept=".gmp,.json" hidden
         onChange={async (e) => { const f = e.target.files?.[0]; if (f) applyMissionText(await f.text()); e.target.value = ""; }} />
 
@@ -336,6 +377,7 @@ export default function App() {
           onAdd={addFlight} onDuplicate={duplicateFlight} onRemove={removeFlight} onChange={onFlightChange} />
         <MissionPanel mission={mission} coordFormat={coordFormat} onFormat={(f) => setPrefs((p) => ({ ...p, coordFormat: f }))}
           onChange={patchMission} onPlaceBullseye={() => chooseTool("bullseye")} lockAll={lockAll} />
+        <WeatherPanel weather={mission.weather} onChange={(w) => patchMission({ weather: w })} />
         <SourcesPanel terrain={terrain} hgtInfo={hgtInfo} terrMsg={terrMsg} onTerrain={patchTerrain} onPickHgt={onPickHgt} onClearHgt={onClearHgt} sources={sources} status={status} message={srcMsg}
           onAddOnline={onAddOnline} onAddOffline={onAddOffline} onRemove={onRemoveSource}
           onMove={(id, d) => setSources((l) => moveSource(l, id, d))}

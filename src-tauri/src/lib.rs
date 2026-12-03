@@ -78,9 +78,42 @@ fn read_text_file(path: String) -> Result<String, String> {
     std::fs::read_to_string(&path).map_err(err)
 }
 
+/// Scrive byte grezzi (PDF, PNG): il percorso arriva nell'intestazione `x-path` (codificato URI), il contenuto nel corpo.
+#[tauri::command]
+fn write_bytes_file(request: tauri::ipc::Request) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("corpo non binario".into()) };
+    let raw = request.headers().get("x-path").ok_or("percorso mancante")?.to_str().map_err(err)?;
+    let path = percent_decode(raw)?;
+    std::fs::write(path, data).map_err(err)
+}
+
+fn percent_decode(s: &str) -> Result<String, String> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            let h = s.get(i + 1..i + 3).ok_or("percorso non valido")?;
+            out.push(u8::from_str_radix(h, 16).map_err(err)?);
+            i += 3;
+        } else { out.push(b[i]); i += 1; }
+    }
+    String::from_utf8(out).map_err(err)
+}
+
 #[tauri::command]
 fn write_text_file(path: String, contents: String) -> Result<(), String> {
     std::fs::write(&path, contents).map_err(err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::percent_decode;
+    #[test]
+    fn decodes_paths() {
+        assert_eq!(percent_decode("C%3A%5CUsers%5Cdi%20Gek%5Cfile%C3%A8.pdf").unwrap(), "C:\\Users\\di Gek\\fileè.pdf");
+        assert!(percent_decode("%zz").is_err());
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -99,7 +132,8 @@ pub fn run() {
             file_size,
             file_read_range,
             read_text_file,
-            write_text_file
+            write_text_file,
+            write_bytes_file
         ])
         .run(tauri::generate_context!())
         .expect("errore durante l'avvio di GMP");

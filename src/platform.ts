@@ -42,3 +42,28 @@ export async function saveMissionFile(suggested: string, text: string): Promise<
   await invoke("write_text_file", { path, contents: text });
   return path;
 }
+
+/** Salva byte in un percorso scelto dall'utente (Tauri) oppure scarica il file (browser). Restituisce il percorso o null se annullato. */
+export async function saveBytes(suggested: string, data: Uint8Array | string, filterName: string, ext: string, mime: string): Promise<string | null> {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+  if (!isTauri) { downloadBytes(suggested, bytes, mime); return suggested; }
+  const path = await save({ defaultPath: suggested, filters: [{ name: filterName, extensions: [ext] }] });
+  if (!path) return null;
+  await writeBytes(path, bytes);
+  return path;
+}
+
+export const writeBytes = (path: string, bytes: Uint8Array) =>
+  invoke<void>("write_bytes_file", bytes, { headers: { "x-path": encodeURIComponent(path) } });
+
+export function downloadBytes(name: string, bytes: Uint8Array, mime: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/** Legge un intero file (fino a 64 MB) dal disco. */
+export async function readFileBytes(path: string): Promise<Uint8Array> {
+  const size = await fileSize(path);
+  return new Uint8Array(await fileReadRange(path, 0, size));
+}

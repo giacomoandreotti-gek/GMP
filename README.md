@@ -3,7 +3,7 @@
 Pianificatore di missioni per Windows 10/11 con calcolo automatico del carburante e mappe offline.
 GMP è sviluppato da zero (non deriva da CombatFlite).
 
-## Cosa fa (versione 0.3)
+## Cosa fa (versione 0.4)
 - **Più voli per missione**, ciascuno con callsign, numero di velivoli, velivolo, armamento, radio, carburante e rotta; colori distinti.
 - **Waypoint tipizzati** (decollo, steerpoint, IP, bersaglio, egress, CAP, atterraggio): clic sulla mappa, trascinamento, tabella modificabile.
 - **Calcolo carburante** per tratta: TAS da quota/KIAS, triangolo del vento con strati per quota, consumo da quota/velocità/peso, salita/discesa, attese, JOKER/BINGO.
@@ -14,6 +14,10 @@ GMP è sviluppato da zero (non deriva da CombatFlite).
 - **Blocco degli elementi**: ogni waypoint, minaccia, zona e il bullseye ha un lucchetto, più «Blocca tutto» nella barra: gli elementi bloccati non si spostano per errore.
 - **Pannelli ridimensionabili**: trascinare il bordo destro del pannello sinistro e il bordo superiore della tabella in basso; le misure vengono ricordate.
 - **Terreno 3D**: vista inclinata con rilievo e ombreggiatura, esagerazione regolabile. Quote da DEM **online** (AWS Terrain Tiles), da **file HGT locali** (SRTM 1″ o 3″, cartella scelta dal pannello Mappe) o da entrambi (HGT dove ci sono, online altrove). Il DEM online non conta nel limite delle 2 sorgenti mappa.
+- **Esporta**: GPX, KML (Google Earth), **kneeboard e brief in PDF verticale** (volo attivo o tutti) e **PNG per il kneeboard di DCS** (copiarle in `Saved Games\DCS\Kneeboard\<velivolo>\`).
+- **Importa missioni DCS (.miz)**: voli (rotte, quote, velocità, carburante, armamento, radio, ora di decollo in Zulu), bullseye, vento, meteo e minacce SAM/AAA avversarie. Si scelgono i gruppi da importare.
+- **Aggiorna copia .miz**: scrive in una COPIA del .miz le rotte modificate, il carburante e il meteo; l'originale non viene mai toccato. Decollo e atterraggio su aeroporto restano quelli originali.
+- **Meteo** manuale o da DCS: QNH, temperatura, visibilità, nubi, precipitazioni, nebbia, polvere, turbolenza (il vento è nella sezione Missione).
 - Missioni in file `.gmp` (JSON). I file della versione 0.1 si aprono e vengono convertiti.
 - Profilo velivolo: **F-16C con dati STIMATI** (le tabelle reali si caricheranno da file in una fase successiva).
 
@@ -49,6 +53,13 @@ Senza firma del codice Windows SmartScreen mostra "editore sconosciuto": per uso
 - File HGT: nome tipo `N37E032.hgt` (angolo sud-ovest), 3601×3601 (1″) o 1201×1201 (3″), cartella non ricorsiva. Gli HGT si scaricano p.es. da USGS EarthExplorer (SRTM).
 - Senza HGT per una zona, la modalità «solo HGT» mostra quota zero; «HGT + online» ripiega sul DEM online (serve rete).
 - Tasto destro + trascinamento sulla mappa per inclinare e ruotare.
+
+## Missioni DCS: cosa è verificato
+- Proiezione delle coordinate **verificata solo sulla Siria**; gli altri teatri usano parametri noti ma non provati: controllare le posizioni sulla mappa.
+- Il vento nel .miz è la direzione verso cui soffia: GMP la converte nella direzione da cui soffia.
+- Le velocità di rotta DCS sono lette come velocità vera (TAS) e convertite in KIAS.
+- Raggi delle minacce importate: valori nominali approssimati.
+- Non ancora scritti nel .miz: zone, minacce, bullseye, ora di decollo, radio.
 
 ## Limiti e note importanti
 - **Profilo F-16**: i numeri in `src/core/aircraft/f16.ts` sono stime per far girare il programma, NON dati ufficiali.
