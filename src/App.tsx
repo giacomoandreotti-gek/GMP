@@ -16,6 +16,9 @@ import { ImportMizDialog } from "./ui/ImportMizDialog";
 import { WeatherPanel } from "./ui/WeatherPanel";
 import { importFromMiz, readMiz, type ImportOptions, type MizFile } from "./dcs/miz";
 import { readFileBytes } from "./platform";
+import { AeroPanel } from "./ui/AeroPanel";
+import { airportsGeoJson, type AeroDb, type Airport } from "./aero/db";
+import { downloadOurAirports, loadCached, loadFromFolder } from "./aero/load";
 import { ExportMenu } from "./ui/ExportMenu";
 import { runExport, type ExportKind } from "./exporter";
 import { SourcesPanel, type SourceStatus } from "./ui/SourcesPanel";
@@ -324,6 +327,24 @@ export default function App() {
       setInfoMsg(r.notes.join(" "));
     } catch (e) { setFileMsg(`Importazione non riuscita: ${(e as Error).message}`); setMizPending(null); }
   };
+  const [aero, setAero] = useState<AeroDb | null>(null);
+  const [aeroBusy, setAeroBusy] = useState<string | null>(null);
+  const [aeroErr, setAeroErr] = useState<string | null>(null);
+  const [airport, setAirport] = useState<Airport | null>(null);
+  const aeroGeo = useMemo(() => (aero ? airportsGeoJson(aero) : null), [aero]);
+  useEffect(() => { void loadCached().then((d) => { if (d) setAero(d); }); }, []);
+  const runAero = async (job: () => Promise<AeroDb | null>) => {
+    setAeroErr(null); setAeroBusy("Attendere…");
+    try { const d = await job(); if (d) setAero(d); } catch (e) { setAeroErr(String((e as Error)?.message ?? e)); }
+    finally { setAeroBusy(null); }
+  };
+  const selectAirport = (a: Airport | null) => { setAirport(a); if (a) fitTo([a.lon - 0.15, a.lat - 0.1, a.lon + 0.15, a.lat + 0.1]); };
+  const useAirport = (a: Airport, as: "dep" | "arr") => setWps((w) => {
+    const wp = (base: Waypoint, kind: "takeoff" | "landing"): Waypoint => ({ ...base, name: a.ident, kind, lat: a.lat, lon: a.lon, altFt: a.elevFt });
+    if (as === "dep") return w.length && w[0].kind === "takeoff" ? [wp(w[0], "takeoff"), ...w.slice(1)] : [wp(newWaypoint(a.lat, a.lon, 0, undefined, "takeoff"), "takeoff"), ...w];
+    const last = w[w.length - 1];
+    return last && last.kind === "landing" ? [...w.slice(0, -1), wp(last, "landing")] : [...w, wp(newWaypoint(a.lat, a.lon, w.length, last, "landing"), "landing")];
+  });
   const weatherAnchor = useMemo(() => {
     const w = active.waypoints[0];
     const t = timed.find((v) => v.flight.id === active.id)?.times.takeoffMin ?? active.takeoffMin;
@@ -386,6 +407,9 @@ export default function App() {
           onChange={patchMission} onPlaceBullseye={() => chooseTool("bullseye")} lockAll={lockAll} />
         <WeatherPanel weather={mission.weather} onChange={(w) => patchMission({ weather: w })}
           anchor={weatherAnchor} onReal={(r) => { patchMission({ weather: r.weather, wind: r.wind }); setInfoMsg(`Meteo reale applicato: ${r.note}. Vento a ${r.wind.length} livelli.`); }} />
+        <AeroPanel db={aero} busy={aeroBusy} error={aeroErr} selected={airport} isTauri={isTauri}
+          onDownload={() => runAero(() => { setAeroBusy("Scarico…"); return downloadOurAirports((m) => setAeroBusy(m)); })}
+          onFolder={() => runAero(loadFromFolder)} onSelect={selectAirport} onUseAs={useAirport} onClear={() => { setAero(null); setAirport(null); }} />
         <SourcesPanel terrain={terrain} hgtInfo={hgtInfo} terrMsg={terrMsg} onTerrain={patchTerrain} onPickHgt={onPickHgt} onClearHgt={onClearHgt} sources={sources} status={status} message={srcMsg}
           onAddOnline={onAddOnline} onAddOffline={onAddOffline} onRemove={onRemoveSource}
           onMove={(id, d) => setSources((l) => moveSource(l, id, d))}
@@ -395,7 +419,8 @@ export default function App() {
       <div className="vsplit" onPointerDown={startDrag("v")} title="Trascina per allargare o restringere il pannello" />
 
       <main>
-        <MapView terrain={effTerrain} sources={readySources} flights={views} activeId={active.id} threats={mission.threats} zones={mission.zones}
+        <MapView airports={aeroGeo} airportSel={airport ? { lat: airport.lat, lon: airport.lon } : null}
+          onSelectAirport={(id) => setAirport(aero?.airports.find((a) => a.id === id) ?? null)} terrain={effTerrain} sources={readySources} flights={views} activeId={active.id} threats={mission.threats} zones={mission.zones}
           bullseye={mission.bullseye} unit={unit} magVarDeg={mission.magVarDeg} selectedId={selectedId} selectedZoneId={selectedZoneId} lockAll={lockAll} tool={tool}
           zoneDraft={zoneDraft} measure={measure} fitBounds={fit} onClick={onMapClick}
           onMoveWp={(id, la, lo) => changeWp(id, { lat: la, lon: lo })} onMoveThreat={(id, la, lo) => changeThreat(id, { lat: la, lon: lo })}

@@ -73,21 +73,58 @@ fn file_read_range(path: String, offset: u64, len: usize) -> Result<Response, St
     Ok(Response::new(tilestore::read_range(&path, offset, len).map_err(err)?))
 }
 
-/// Siti da cui l'app può scaricare dati meteo (solo HTTPS, nessun reindirizzamento verso altri host).
-const HTTP_ALLOWED: &[&str] = &["api.open-meteo.com", "aviationweather.gov"];
+/// Origini consentite per i download: (host, prefisso del percorso). Solo HTTPS.
+const HTTP_ALLOWED: &[(&str, &str)] = &[
+    ("api.open-meteo.com", "/"),
+    ("aviationweather.gov", "/"),
+    ("raw.githubusercontent.com", "/davidmegginson/ourairports-data/"),
+];
 
 fn host_allowed(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else { return false };
-    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    !host.contains('@') && !host.contains(':') && HTTP_ALLOWED.contains(&host)
+    let end = rest.find(['?', '#']).unwrap_or(rest.len());
+    let (host, path) = match rest[..end].find('/') { Some(i) => (&rest[..i], &rest[i..]), None => (&rest[..end], "/") };
+    if host.contains('@') || host.contains(':') || path.contains("..") { return false; }
+    HTTP_ALLOWED.iter().any(|(h, p)| *h == host && path.starts_with(p))
+}
+
+fn http_agent() -> ureq::Agent {
+    ureq::AgentBuilder::new().redirects(0).timeout(std::time::Duration::from_secs(120)).build()
+}
+
+/// Cartella dei dati aeronautici dell'app (creata se manca).
+#[tauri::command]
+fn aero_dir(app: tauri::AppHandle) -> Result<String, String> {
+    use tauri::Manager;
+    let dir = app.path().app_data_dir().map_err(err)?.join("aero");
+    std::fs::create_dir_all(&dir).map_err(err)?;
+    Ok(dir.to_string_lossy().into_owned())
+}
+
+const AERO_FILES: &[&str] = &["airports.csv", "runways.csv", "airport-frequencies.csv", "navaids.csv"];
+
+/// Scarica uno dei file CSV del database aeroporti nella cartella dati; restituisce i byte scritti.
+#[tauri::command]
+fn aero_download(app: tauri::AppHandle, url: String, name: String) -> Result<u64, String> {
+    use std::io::Read;
+    if !AERO_FILES.contains(&name.as_str()) { return Err("nome file non consentito".into()); }
+    if !host_allowed(&url) { return Err("indirizzo non consentito".into()); }
+    let dir = std::path::PathBuf::from(aero_dir(app)?);
+    let resp = http_agent().get(&url).set("User-Agent", "GekMissionPlanner/0.5").call().map_err(|e| match e {
+        ureq::Error::Status(c, _) => format!("HTTP {c}"), other => err(other) })?;
+    let tmp = dir.join(format!("{name}.part"));
+    let mut out = std::fs::File::create(&tmp).map_err(err)?;
+    let n = std::io::copy(&mut resp.into_reader().take(100 * 1024 * 1024), &mut out).map_err(err)?;
+    drop(out);
+    std::fs::rename(&tmp, dir.join(&name)).map_err(err)?;
+    Ok(n)
 }
 
 /// Scarica un testo (JSON) da un host consentito. Fatto in Rust per evitare i limiti CORS del webview.
 #[tauri::command]
 fn http_get_text(url: String) -> Result<String, String> {
     if !host_allowed(&url) { return Err("indirizzo non consentito".into()); }
-    let agent = ureq::AgentBuilder::new().redirects(0).timeout(std::time::Duration::from_secs(20)).build();
-    match agent.get(&url).set("User-Agent", "GekMissionPlanner/0.4").call() {
+    match http_agent().get(&url).set("User-Agent", "GekMissionPlanner/0.4").call() {
         Ok(r) => r.into_string().map_err(err),
         Err(ureq::Error::Status(code, r)) => Err(format!("HTTP {code}: {}", r.into_string().unwrap_or_default().chars().take(200).collect::<String>())),
         Err(e) => Err(err(e)),
@@ -139,6 +176,9 @@ mod tests {
         assert!(!host_allowed("https://api.open-meteo.com@evil.com/"));
         assert!(!host_allowed("https://api.open-meteo.com:8443/"));
         assert!(!host_allowed("https://api.open-meteo.com.evil.com/"));
+        assert!(host_allowed("https://raw.githubusercontent.com/davidmegginson/ourairports-data/main/airports.csv"));
+        assert!(!host_allowed("https://raw.githubusercontent.com/altro/repo/main/airports.csv"));
+        assert!(!host_allowed("https://raw.githubusercontent.com/davidmegginson/ourairports-data/../x"));
     }
 
     #[test]
@@ -164,6 +204,8 @@ pub fn run() {
             file_size,
             file_read_range,
             http_get_text,
+            aero_dir,
+            aero_download,
             read_text_file,
             write_text_file,
             write_bytes_file

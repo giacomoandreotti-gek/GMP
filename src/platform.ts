@@ -75,3 +75,7 @@ export async function httpGetText(url: string): Promise<string> {
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.text();
 }
+
+export const aeroDir = () => invoke<string>("aero_dir");
+export const aeroDownload = (url: string, name: string) => invoke<number>("aero_download", { url, name });
+export const readTextFile = (path: string) => invoke<string>("read_text_file", { path });

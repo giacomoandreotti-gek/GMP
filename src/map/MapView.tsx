@@ -29,6 +29,10 @@ interface Props {
   tool: Tool;
   zoneDraft: [number, number][];
   measure: [number, number][];
+  /** Aeroporti da mostrare (GeoJSON con id, ident, size) e posizione di quello selezionato. */
+  airports: GeoJSON.FeatureCollection | null;
+  airportSel: { lat: number; lon: number } | null;
+  onSelectAirport: (id: number | null) => void;
   fitBounds: { bounds: [number, number, number, number]; nonce: number } | null;
   onClick: (lat: number, lon: number) => void;
   onMoveWp: (id: string, lat: number, lon: number) => void;
@@ -129,13 +133,22 @@ export function MapView(p: Props) {
         paint: { "line-color": "#ffffff", "line-width": 2, "line-dasharray": [2, 2] } });
       m.addLayer({ id: "draft-pt", type: "circle", source: "draft", filter: ["==", ["geometry-type"], "Point"],
         paint: { "circle-radius": 5, "circle-color": "#ffffff", "circle-stroke-color": "#000", "circle-stroke-width": 1.5 } });
+      m.addSource("airports", { type: "geojson", data: EMPTY });
+      m.addSource("airsel", { type: "geojson", data: EMPTY });
+      for (const [sz, minzoom, r] of [["large", 2, 5], ["medium", 5, 4], ["small", 8, 3]] as const)
+        m.addLayer({ id: `airports-${sz}`, type: "circle", source: "airports", minzoom, filter: ["==", ["get", "size"], sz],
+          paint: { "circle-radius": r, "circle-color": "#00d1b2", "circle-stroke-color": "#04201c", "circle-stroke-width": 1.2, "circle-opacity": 0.9 } });
+      m.addLayer({ id: "airsel-ring", type: "circle", source: "airsel", paint: { "circle-radius": 11, "circle-color": "#00d1b2", "circle-opacity": 0.15, "circle-stroke-color": "#00d1b2", "circle-stroke-width": 2 } });
       loaded.current = true;
+      syncAirports();
       syncSources();
       syncOverlays();
       syncTerrain();
     });
     m.on("click", (e) => {
       if (cb.current.tool === "none") {
+        const ap = m.queryRenderedFeatures(e.point, { layers: ["airports-large", "airports-medium", "airports-small"].filter((l) => m.getLayer(l)) })[0];
+        if (ap) { cb.current.onSelectAirport(ap.properties?.id as number); return; }
         const f = m.queryRenderedFeatures(e.point, { layers: ["zones-fill"] })[0];
         cb.current.onSelectZone((f?.properties?.id as string | undefined) ?? null);
       }
@@ -199,6 +212,16 @@ export function MapView(p: Props) {
   }
   const terrainKey = `${p.terrain.mode}|${p.terrain.exag}|${p.terrain.view3d}`;
   useEffect(syncTerrain, [terrainKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function syncAirports() {
+    const m = map.current;
+    if (!m || !loaded.current) return;
+    (m.getSource("airports") as maplibregl.GeoJSONSource | undefined)?.setData(cb.current.airports ?? EMPTY);
+    const sel = cb.current.airportSel;
+    (m.getSource("airsel") as maplibregl.GeoJSONSource | undefined)?.setData(sel
+      ? { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [sel.lon, sel.lat] } }] } : EMPTY);
+  }
+  useEffect(syncAirports, [p.airports, p.airportSel?.lat, p.airportSel?.lon]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function syncOverlays() {
     const m = map.current;

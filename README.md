@@ -3,7 +3,7 @@
 Pianificatore di missioni per Windows 10/11 con calcolo automatico del carburante e mappe offline.
 GMP è sviluppato da zero (non deriva da CombatFlite).
 
-## Cosa fa (versione 0.4)
+## Cosa fa (versione 0.5)
 - **Più voli per missione**, ciascuno con callsign, numero di velivoli, velivolo, armamento, radio, carburante e rotta; colori distinti.
 - **Waypoint tipizzati** (decollo, steerpoint, IP, bersaglio, egress, CAP, atterraggio): clic sulla mappa, trascinamento, tabella modificabile.
 - **Calcolo carburante** per tratta: TAS da quota/KIAS, triangolo del vento con strati per quota, consumo da quota/velocità/peso, salita/discesa, attese, JOKER/BINGO.
@@ -18,6 +18,8 @@ GMP è sviluppato da zero (non deriva da CombatFlite).
 - **Importa missioni DCS (.miz)**: voli (rotte, quote, velocità, carburante, armamento, radio, ora di decollo in Zulu), bullseye, vento, meteo e minacce SAM/AAA avversarie. Si scelgono i gruppi da importare.
 - **Aggiorna copia .miz**: scrive in una COPIA del .miz le rotte modificate, il carburante e il meteo; l'originale non viene mai toccato. Decollo e atterraggio su aeroporto restano quelli originali.
 - **Meteo** manuale o da DCS: QNH, temperatura, visibilità, nubi, precipitazioni, nebbia, polvere, turbolenza (il vento è nella sezione Missione).
+- **Meteo reale** (Open-Meteo): QNH, temperatura, nubi, visibilità e vento a 11 livelli per posizione, giorno e ora di decollo.
+- **Aeroporti e radioaiuti**: database mondiale OurAirports (pubblico dominio, ~48.000 aeroporti, ~11.000 radioaiuti), scaricato una volta e conservato nell'app. Ricerca per ICAO/IATA/nome/città, scheda con piste, frequenze e radioaiuti vicini, «Usa come decollo/atterraggio». Clic sui punti verdi della mappa. I campi militari mancano o sono incompleti (es. non c'è Minakh): per DCS servirà l'import dai CSV di DCS.
 - Missioni in file `.gmp` (JSON). I file della versione 0.1 si aprono e vengono convertiti.
 - Profilo velivolo: **F-16C con dati STIMATI** (le tabelle reali si caricheranno da file in una fase successiva).
 
