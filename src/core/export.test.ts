@@ -47,3 +47,18 @@ describe("export", () => {
     expect(toKml(m)).not.toContain("<Folder><name>Minacce");
   });
 });
+
+describe("punti catalogati", () => {
+  it("GPX e KML includono i punti con categoria, note e colore", async () => {
+    const { newPoint } = await import("./mission");
+    const m = sample();
+    m.points = [{ ...newPoint(36.3, 36.2, 1, "target"), name: "TGT <1>", notes: "ponte & strada", color: "#00ff00" }, newPoint(36.1, 36.0, 2, "intel")];
+    const g = toGpx(m), k = toKml(m);
+    expect(g).toContain("<type>target</type>");
+    expect(g).toContain("ponte &amp; strada");
+    expect(k).toContain("<Folder><name>Punti</name>");
+    expect(k).toContain("TGT &lt;1&gt;");
+    expect(k).toContain("<color>ff00ff00</color>"); // verde in aabbggrr
+    expect(k.match(/<Placemark>/g)!.length).toBe(k.match(/<\/Placemark>/g)!.length);
+  });
+});

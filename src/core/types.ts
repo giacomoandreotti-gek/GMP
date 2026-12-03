@@ -85,6 +85,25 @@ export const ZONE_KINDS: { id: ZoneKind; label: string; color: string }[] = [
 /** points: coppie [lat, lon]. */
 export interface Zone { id: string; name: string; kind: ZoneKind; points: [number, number][]; locked: boolean }
 
+/** Punti catalogati sulla mappa: navigazione, bersagli, intelligence... Ogni categoria ha simbolo e colore proprio. */
+export type PointKind = "nav" | "target" | "intel" | "tanker" | "base" | "hazard" | "other";
+export const POINT_KINDS: { id: PointKind; label: string; color: string; glyph: string }[] = [
+  { id: "nav", label: "Navigazione", color: "#4cc3ff", glyph: "" },
+  { id: "target", label: "Target", color: "#ff4d4d", glyph: "" },
+  { id: "intel", label: "Intelligence", color: "#c9a0ff", glyph: "i" },
+  { id: "tanker", label: "Rifornimento", color: "#ffb020", glyph: "T" },
+  { id: "base", label: "Base / amico", color: "#7be07b", glyph: "" },
+  { id: "hazard", label: "Pericolo", color: "#ffd24d", glyph: "!" },
+  { id: "other", label: "Altro", color: "#9aa8b8", glyph: "" },
+];
+export interface MapPoint {
+  id: string; name: string; kind: PointKind; lat: number; lon: number;
+  notes: string;
+  /** Colore personalizzato (#rrggbb); se assente vale quello della categoria. */
+  color?: string;
+  locked: boolean;
+}
+
 export interface Bullseye { name: string; lat: number; lon: number; locked: boolean }
 
 /** Meteo impostabile a mano o importato da DCS (.miz). La stessa struttura accoglierà il meteo reale. */
@@ -129,6 +148,7 @@ export interface Mission {
   flights: Flight[];
   threats: Threat[];
   zones: Zone[];
+  points: MapPoint[];
   weather?: Weather;
   dcs?: DcsLink;
 }

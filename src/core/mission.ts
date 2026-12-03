@@ -1,6 +1,6 @@
-import type { Bullseye, DcsLink, Flight, Mission, Radio, Threat, ThreatKind, Waypoint, Weather, WpKind, Zone, ZoneKind } from "./types";
+import type { Bullseye, DcsLink, Flight, MapPoint, Mission, PointKind, Radio, Threat, ThreatKind, Waypoint, Weather, WpKind, Zone, ZoneKind } from "./types";
 import { DEFAULT_AIRCRAFT_ID, getAircraft } from "./aircraft";
-import { THREAT_KINDS, WP_KINDS, ZONE_KINDS } from "./types";
+import { POINT_KINDS, THREAT_KINDS, WP_KINDS, ZONE_KINDS } from "./types";
 
 let counter = 0;
 export const newId = (p = "id") => `${p}${Date.now().toString(36)}${(counter++).toString(36)}`;
@@ -42,6 +42,7 @@ export function newMission(): Mission {
     flights: [newFlight(0)],
     threats: [],
     zones: [],
+    points: [],
   };
 }
 
@@ -62,6 +63,11 @@ export function newWaypoint(lat: number, lon: number, index: number, prev?: Wayp
 
 export function newThreat(lat: number, lon: number, n: number, kind: ThreatKind = "sam"): Threat {
   return { id: newId("th"), name: `THR${n}`, kind, lat, lon, rangeNm: kind === "aaa" ? 3 : 20, locked: false };
+}
+
+export function newPoint(lat: number, lon: number, n: number, kind: PointKind = "nav"): MapPoint {
+  const label = POINT_KINDS.find((k) => k.id === kind)!.label;
+  return { id: newId("pt"), name: `${label.split(" ")[0].slice(0, 4).toUpperCase()}${n}`, kind, lat, lon, notes: "", locked: false };
 }
 
 export function newZone(points: [number, number][], n: number, kind: ZoneKind = "restricted"): Zone {
@@ -173,6 +179,11 @@ export function parseMission(json: string): Mission {
       points: (Array.isArray(z?.points) ? z.points : []).filter((p: any) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).map((p: any) => [p[0], p[1]] as [number, number]),
       locked: z?.locked === true,
     })).filter((z: Zone) => z.points.length >= 3),
+    points: (Array.isArray(raw.points) ? raw.points : []).filter((t: any) => Number.isFinite(t?.lat) && Number.isFinite(t?.lon)).map((t: any, i: number): MapPoint => ({
+      id: str(t?.id, newId("pt")), name: str(t?.name, `PT${i + 1}`), kind: oneOf(t?.kind, POINT_KINDS, "other"), lat: t.lat, lon: t.lon,
+      notes: str(t?.notes, ""), locked: t?.locked === true,
+      ...(typeof t?.color === "string" && /^#[0-9a-fA-F]{6}$/.test(t.color) ? { color: t.color.toLowerCase() } : {}),
+    })),
     ...(parseWeather(raw.weather) ? { weather: parseWeather(raw.weather) } : {}),
     ...(parseDcsLink(raw.dcs) ? { dcs: parseDcsLink(raw.dcs) } : {}),
   };

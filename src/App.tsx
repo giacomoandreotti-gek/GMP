@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Flight, FuelUnit, Mission, Threat, Waypoint, Zone } from "./core/types";
+import type { Flight, FuelUnit, MapPoint, Mission, PointKind, Threat, Waypoint, Zone } from "./core/types";
+import { POINT_KINDS } from "./core/types";
 import { computeFuelPlan } from "./core/fuel";
-import { cloneFlight, newFlight, newMission, newThreat, newWaypoint, newZone, parseMission, serializeMission } from "./core/mission";
+import { cloneFlight, newFlight, newMission, newPoint, newThreat, newWaypoint, newZone, parseMission, serializeMission } from "./core/mission";
 import { flightTimes } from "./core/timing";
 import { formatCoord, type CoordFormat } from "./core/coords";
 import { getAircraft } from "./core/aircraft";
@@ -27,6 +28,7 @@ import { FuelPanel } from "./ui/FuelPanel";
 import { MissionPanel } from "./ui/MissionPanel";
 import { FlightPanel } from "./ui/FlightPanel";
 import { TimingPanel } from "./ui/TimingPanel";
+import { PointsPanel } from "./ui/PointsPanel";
 import { ThreatsZonesPanel } from "./ui/ThreatsZonesPanel";
 import { isTauri, loadMissionFile, pickFile, saveMissionFile } from "./platform";
 
@@ -66,6 +68,7 @@ const TOOL_HINT: Record<Tool, string> = {
   none: "",
   wp: "Clic sulla mappa per aggiungere un waypoint al volo attivo. Esc per uscire.",
   threat: "Clic sulla mappa per posizionare una minaccia. Esc per uscire.",
+  point: "Clic sulla mappa per aggiungere un punto della categoria scelta. Esc per uscire.",
   zone: "Clic per ogni vertice della zona; Invio o «Chiudi zona» per terminare, Esc per annullare.",
   measure: "Clic su due punti per misurare rotta e distanza; un terzo clic ricomincia. Esc per uscire.",
   bullseye: "Clic sulla mappa per posizionare il bullseye.",
@@ -99,7 +102,7 @@ export default function App() {
   const [tool, setTool] = useState<Tool>("none");
   const [zoneDraft, setZoneDraft] = useState<[number, number][]>([]);
   const [measure, setMeasure] = useState<[number, number][]>([]);
-  const [tab, setTab] = useState<"wp" | "fuel" | "time" | "thz">("wp");
+  const [tab, setTab] = useState<"wp" | "fuel" | "time" | "thz" | "pts">("wp");
   const [fit, setFit] = useState<{ bounds: [number, number, number, number]; nonce: number } | null>(null);
   const [cursor, setCursor] = useState<[number, number] | null>(null);
   const [fileMsg, setFileMsg] = useState<string | null>(null);
@@ -162,6 +165,9 @@ export default function App() {
   }, [active.id]);
 
   // ---- Minacce / zone / bullseye ----
+  const [pointKind, setPointKind] = useState<PointKind>("nav");
+  const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
+  const changePoint = (id: string, p: Partial<MapPoint>) => setMission((m) => ({ ...m, points: m.points.map((t) => (t.id === id ? { ...t, ...p } : t)) }));
   const changeThreat = (id: string, p: Partial<Threat>) => setMission((m) => ({ ...m, threats: m.threats.map((t) => (t.id === id ? { ...t, ...p } : t)) }));
   const changeZone = (id: string, p: Partial<Zone>) => setMission((m) => ({ ...m, zones: m.zones.map((z) => (z.id === id ? { ...z, ...p } : z)) }));
   const mapZone = (id: string, fn: (pts: [number, number][]) => [number, number][]) =>
@@ -197,6 +203,7 @@ export default function App() {
         setWps((w) => [...w, wp]); setSelectedId(wp.id); break;
       }
       case "threat": setMission((m) => ({ ...m, threats: [...m.threats, newThreat(lat, lon, m.threats.length + 1)] })); setTab("thz"); break;
+      case "point": { const pt = newPoint(lat, lon, mission.points.length + 1, pointKind); setMission((m) => ({ ...m, points: [...m.points, pt] })); setSelectedPointId(pt.id); setTab("pts"); break; }
       case "zone": setZoneDraft((d) => [...d, [lat, lon]]); break;
       case "measure": setMeasure((m) => (m.length >= 2 ? [[lat, lon]] : [...m, [lat, lon]])); break;
       case "bullseye": patchMission({ bullseye: { name: "BULLSEYE", lat, lon, locked: false } }); setTool("none"); break;
@@ -280,7 +287,7 @@ export default function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   const fitAll = useCallback((m: Mission) => {
     const pts: [number, number][] = [...m.flights.flatMap((f) => f.waypoints.map((w) => [w.lat, w.lon] as [number, number])),
-      ...m.threats.map((t) => [t.lat, t.lon] as [number, number]), ...m.zones.flatMap((z) => z.points)];
+      ...m.threats.map((t) => [t.lat, t.lon] as [number, number]), ...m.points.map((t) => [t.lat, t.lon] as [number, number]), ...m.zones.flatMap((z) => z.points)];
     if (!pts.length) return;
     fitTo([Math.min(...pts.map((p) => p[1])), Math.min(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0]))]);
   }, [fitTo]);
@@ -377,6 +384,10 @@ export default function App() {
         <button className={tool === "wp" ? "active" : ""} onClick={() => chooseTool("wp")}>＋ Waypoint</button>
         <button className={tool === "threat" ? "active" : ""} onClick={() => chooseTool("threat")}>＋ Minaccia</button>
         <button className={tool === "zone" ? "active" : ""} onClick={() => chooseTool("zone")}>＋ Zona</button>
+        <button className={tool === "point" ? "active" : ""} onClick={() => chooseTool("point")}>＋ Punto</button>
+        <select className="ptsel" value={pointKind} onChange={(e) => { setPointKind(e.target.value as PointKind); if (tool !== "point") chooseTool("point"); }} title="Categoria del punto da inserire">
+          {POINT_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+        </select>
         <button className={tool === "measure" ? "active" : ""} onClick={() => chooseTool("measure")}>Misura</button>
         <span className="sep" />
         <button className={`lockall ${lockAll ? "active" : ""}`} onClick={() => setPrefs((p) => ({ ...p, lockAll: !p.lockAll }))}
@@ -421,6 +432,7 @@ export default function App() {
       <main>
         <MapView airports={aeroGeo} airportSel={airport ? { lat: airport.lat, lon: airport.lon } : null}
           onSelectAirport={(id) => setAirport(aero?.airports.find((a) => a.id === id) ?? null)} terrain={effTerrain} sources={readySources} flights={views} activeId={active.id} threats={mission.threats} zones={mission.zones}
+          points={mission.points} selectedPointId={selectedPointId} onMovePoint={(id, la, lo) => changePoint(id, { lat: la, lon: lo })} onSelectPoint={(id) => { setSelectedPointId(id); setTab("pts"); }}
           bullseye={mission.bullseye} unit={unit} magVarDeg={mission.magVarDeg} selectedId={selectedId} selectedZoneId={selectedZoneId} lockAll={lockAll} tool={tool}
           zoneDraft={zoneDraft} measure={measure} fitBounds={fit} onClick={onMapClick}
           onMoveWp={(id, la, lo) => changeWp(id, { lat: la, lon: lo })} onMoveThreat={(id, la, lo) => changeThreat(id, { lat: la, lon: lo })}
@@ -437,6 +449,7 @@ export default function App() {
           <button className={tab === "wp" ? "active" : ""} onClick={() => setTab("wp")}>Waypoint ({active.waypoints.length})</button>
           <button className={tab === "fuel" ? "active" : ""} onClick={() => setTab("fuel")}>Carburante</button>
           <button className={tab === "time" ? "active" : ""} onClick={() => setTab("time")}>Tempi</button>
+          <button className={tab === "pts" ? "active" : ""} onClick={() => setTab("pts")}>Punti ({mission.points.length})</button>
           <button className={tab === "thz" ? "active" : ""} onClick={() => setTab("thz")}>Minacce e zone ({mission.threats.length + mission.zones.length})</button>
           {warnCount > 0 && <span className="badge warn" title="Avvisi sul carburante">⚠ {warnCount}</span>}
           <span className="grow" />
@@ -447,6 +460,9 @@ export default function App() {
             magVarDeg={mission.magVarDeg} lockAll={lockAll} onSelect={setSelectedId} onChange={changeWp} onMove={reorderWp} onRemove={removeWp} />}
           {tab === "fuel" && <FuelPanel waypoints={active.waypoints} plan={activeView.plan} unit={unit} magVarDeg={mission.magVarDeg} />}
           {tab === "time" && <TimingPanel rows={timed} activeId={active.id} />}
+          {tab === "pts" && <PointsPanel points={mission.points} coordFormat={coordFormat} bullseye={mission.bullseye} magVarDeg={mission.magVarDeg} lockAll={lockAll}
+            selectedId={selectedPointId} onSelect={setSelectedPointId} onChange={changePoint}
+            onRemove={(id) => setMission((m) => ({ ...m, points: m.points.filter((t) => t.id !== id) }))} />}
           {tab === "thz" && <ThreatsZonesPanel threats={mission.threats} zones={mission.zones} coordFormat={coordFormat} bullseye={mission.bullseye}
             magVarDeg={mission.magVarDeg} lockAll={lockAll} selectedZoneId={selectedZoneId} onSelectZone={setSelectedZoneId} onThreat={changeThreat}
             onThreatRemove={(id) => setMission((m) => ({ ...m, threats: m.threats.filter((t) => t.id !== id) }))}

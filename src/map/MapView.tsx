@@ -1,14 +1,15 @@
 import { useEffect, useRef } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { Bullseye, Flight, FuelPlan, FuelUnit, Threat, Zone } from "../core/types";
+import type { Bullseye, Flight, FuelPlan, FuelUnit, MapPoint, Threat, Zone } from "../core/types";
+import { pointColor, pointSvg } from "./pointIcon";
 import { THREAT_KINDS, ZONE_KINDS } from "../core/types";
 import { circlePolygon, distanceNm, greatCircleLine, initialBearing } from "../core/geo";
 import type { MapSource } from "./sources";
 import { fmtFuel } from "../ui/format";
 import { demSource, type TerrainMode } from "./terrain";
 
-export type Tool = "none" | "wp" | "threat" | "zone" | "measure" | "bullseye";
+export type Tool = "none" | "wp" | "threat" | "zone" | "measure" | "bullseye" | "point";
 
 export interface FlightView { flight: Flight; plan: FuelPlan }
 
@@ -19,6 +20,10 @@ interface Props {
   flights: FlightView[];
   activeId: string;
   threats: Threat[];
+  points: MapPoint[];
+  selectedPointId: string | null;
+  onMovePoint: (id: string, lat: number, lon: number) => void;
+  onSelectPoint: (id: string) => void;
   zones: Zone[];
   bullseye: Bullseye | null;
   unit: FuelUnit;
@@ -283,6 +288,12 @@ export function MapView(p: Props) {
         html: `<span class="tdot" style="background:${col}"></span><span class="lbl">${lk ? "🔒 " : ""}${esc(t.name)} · ${t.rangeNm} nm</span>`,
         onDragEnd: (la, lo) => cb.current.onMoveThreat(t.id, la, lo) });
     }
+    for (const t of q.points) {
+      const lk = q.lockAll || t.locked;
+      items.push({ key: `pt:${t.id}`, lng: t.lon, lat: t.lat, draggable: !lk, className: `pt-marker ${lk ? "locked" : ""} ${t.id === q.selectedPointId ? "sel" : ""}`,
+        html: `${pointSvg(t.kind, pointColor(t))}<span class="lbl">${lk ? "🔒 " : ""}${esc(t.name)}</span>`,
+        onDragEnd: (la, lo) => cb.current.onMovePoint(t.id, la, lo), onClick: () => cb.current.onSelectPoint(t.id) });
+    }
     for (const z of q.zones) {
       if (z.points.length < 3) continue;
       const la = z.points.reduce((s, x) => s + x[0], 0) / z.points.length, lo = z.points.reduce((s, x) => s + x[1], 0) / z.points.length;
@@ -325,7 +336,7 @@ export function MapView(p: Props) {
   useEffect(() => { if (loaded.current) syncOverlays(); },
     [p.flights, p.activeId, p.threats, p.zones, p.bullseye, p.zoneDraft, p.measure, p.selectedZoneId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (map.current) syncMarkers(); },
-    [p.flights, p.activeId, p.threats, p.zones, p.bullseye, p.selectedId, p.selectedZoneId, p.lockAll, p.unit, p.measure, p.magVarDeg]); // eslint-disable-line react-hooks/exhaustive-deps
+    [p.flights, p.activeId, p.threats, p.points, p.selectedPointId, p.zones, p.bullseye, p.selectedId, p.selectedZoneId, p.lockAll, p.unit, p.measure, p.magVarDeg]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (box.current) box.current.style.cursor = p.tool !== "none" ? "crosshair" : ""; }, [p.tool]);
   useEffect(() => {

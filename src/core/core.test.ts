@@ -245,3 +245,22 @@ describe("missione", () => {
     expect(() => parseMission('{"version":1,"waypoints":[],"aircraftId":"boh"}')).toThrow();
   });
 });
+
+describe("punti catalogati: salvataggio", () => {
+  it("round trip con categoria, colore, note e blocco; i file vecchi si aprono senza punti", () => {
+    const m = newMission();
+    m.points = [{ id: "p1", name: "IP-A", kind: "nav", lat: 40, lon: 10, notes: "n", color: "#112233", locked: true }];
+    const back = parseMission(serializeMission(m));
+    expect(back.points).toEqual(m.points);
+    const old = JSON.parse(serializeMission(newMission())); delete old.points;
+    expect(parseMission(JSON.stringify(old)).points).toEqual([]);
+  });
+  it("scarta punti senza coordinate, categoria sconosciuta diventa «altro», colore non valido ignorato", () => {
+    const m = JSON.parse(serializeMission(newMission()));
+    m.points = [{ lat: "x", lon: 1 }, { id: "a", name: "A", kind: "boh", lat: 1, lon: 2, color: "rosso" }];
+    const back = parseMission(JSON.stringify(m));
+    expect(back.points).toHaveLength(1);
+    expect(back.points[0]).toMatchObject({ kind: "other", locked: false });
+    expect(back.points[0].color).toBeUndefined();
+  });
+});

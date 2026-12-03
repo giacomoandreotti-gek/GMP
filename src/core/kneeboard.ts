@@ -1,5 +1,5 @@
 import type { Flight, FuelPlan, FuelUnit, Mission } from "./types";
-import { WP_KINDS, THREAT_KINDS, ZONE_KINDS } from "./types";
+import { WP_KINDS, THREAT_KINDS, ZONE_KINDS, POINT_KINDS } from "./types";
 import type { FlightTimes } from "./timing";
 import { fmtClock } from "./timing";
 import { formatCoord, type CoordFormat } from "./coords";
@@ -122,6 +122,16 @@ export function buildPages(inp: KneeboardInput): Page[] {
         return { cells: [z.name, ZONE_KINDS.find((k) => k.id === z.kind)?.label ?? z.kind, String(z.points.length), formatCoord(c[0], c[1], coordFormat)] };
       }) });
     pages.push({ title: m.name, subtitle: "MINACCE E ZONE", blocks, footer: foot });
+  }
+  if (m.points.length) {
+    const rows = m.points.map((t) => {
+      const be = m.bullseye ? fromReference(m.bullseye.lat, m.bullseye.lon, t.lat, t.lon) : null;
+      return { cells: [t.name, POINT_KINDS.find((k) => k.id === t.kind)?.label ?? t.kind, formatCoord(t.lat, t.lon, coordFormat),
+        be ? `${brg(toMagnetic(be.brgDeg, m.magVarDeg))}/${Math.round(be.distNm)}` : "—", t.notes] };
+    });
+    const cols: Column[] = [{ title: "Nome", w: 200 }, { title: "Tipo", w: 220 }, { title: "Coordinate", w: 380 }, { title: "BULL", w: 130, align: "c" }, { title: "Note", w: 470 }];
+    chunk(rows, ROWS_FIRST + 4, ROWS_NEXT).forEach((part, i, all) =>
+      pages.push({ title: m.name, subtitle: `PUNTI${all.length > 1 ? ` (${i + 1}/${all.length})` : ""}`, blocks: [{ type: "table", columns: cols, rows: part }], footer: foot }));
   }
   return pages;
 }

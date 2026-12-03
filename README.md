@@ -20,6 +20,7 @@ GMP è sviluppato da zero (non deriva da CombatFlite).
 - **Meteo** manuale o da DCS: QNH, temperatura, visibilità, nubi, precipitazioni, nebbia, polvere, turbolenza (il vento è nella sezione Missione).
 - **Meteo reale** (Open-Meteo): QNH, temperatura, nubi, visibilità e vento a 11 livelli per posizione, giorno e ora di decollo.
 - **Aeroporti e radioaiuti**: database mondiale OurAirports (pubblico dominio, ~48.000 aeroporti, ~11.000 radioaiuti), scaricato una volta e conservato nell'app. Ricerca per ICAO/IATA/nome/città, scheda con piste, frequenze e radioaiuti vicini, «Usa come decollo/atterraggio». Clic sui punti verdi della mappa. I campi militari mancano o sono incompleti (es. non c'è Minakh): per DCS servirà l'import dai CSV di DCS.
+- **Punti catalogati**: navigazione, target, intelligence, rifornimento, base, pericolo e altro. Ognuno ha simbolo e colore propri (il colore si può cambiare per singolo punto), nome, note, blocco e posizione rispetto al bullseye; compaiono in GPX, KML e in una pagina della kneeboard.
 - Missioni in file `.gmp` (JSON). I file della versione 0.1 si aprono e vengono convertiti.
 - Profilo velivolo: **F-16C con dati STIMATI** (le tabelle reali si caricheranno da file in una fase successiva).
 

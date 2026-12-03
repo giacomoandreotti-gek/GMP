@@ -1,5 +1,5 @@
 import type { Mission } from "./types";
-import { THREAT_KINDS, ZONE_KINDS } from "./types";
+import { POINT_KINDS, THREAT_KINDS, ZONE_KINDS } from "./types";
 import { circlePolygon } from "./geo";
 
 const FT = 0.3048;
@@ -20,6 +20,8 @@ export function toGpx(m: Mission): string {
     o.push(`<wpt lat="${num(w.lat)}" lon="${num(w.lon)}"><ele>${num(w.altFt * FT)}</ele><name>${esc(`${f.callsign} ${w.name}`)}</name><type>${w.kind}</type></wpt>`);
   for (const t of m.threats)
     o.push(`<wpt lat="${num(t.lat)}" lon="${num(t.lon)}"><name>${esc(t.name)}</name><desc>Minaccia ${t.kind}, raggio ${t.rangeNm} nm</desc><type>threat</type></wpt>`);
+  for (const t of m.points)
+    o.push(`<wpt lat="${num(t.lat)}" lon="${num(t.lon)}"><name>${esc(t.name)}</name>${t.notes ? `<desc>${esc(t.notes)}</desc>` : ""}<type>${t.kind}</type></wpt>`);
   if (m.bullseye) o.push(`<wpt lat="${num(m.bullseye.lat)}" lon="${num(m.bullseye.lon)}"><name>${esc(m.bullseye.name)}</name><type>bullseye</type></wpt>`);
   for (const f of m.flights) {
     o.push(`<rte><name>${esc(f.callsign)}</name>`);
@@ -45,6 +47,7 @@ export function toKml(m: Mission): string {
   m.flights.forEach((f, i) => style(`f${i}`, f.color));
   for (const k of THREAT_KINDS) style(`t-${k.id}`, k.color, true);
   for (const k of ZONE_KINDS) style(`z-${k.id}`, k.color, true);
+  m.points.forEach((t, i) => style(`p${i}`, t.color ?? POINT_KINDS.find((k) => k.id === t.kind)!.color));
 
   m.flights.forEach((f, i) => {
     o.push(`<Folder><name>${esc(f.callsign)}</name>`);
@@ -72,6 +75,11 @@ export function toKml(m: Mission): string {
       const ring = [...z.points, z.points[0]].map(([la, lo]) => `${num(lo)},${num(la)},0`).join(" ");
       o.push(`<Placemark><name>${esc(z.name)}</name><styleUrl>#z-${z.kind}</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>${ring}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>`);
     }
+    o.push(`</Folder>`);
+  }
+  if (m.points.length) {
+    o.push(`<Folder><name>Punti</name>`);
+    m.points.forEach((t, i) => o.push(`<Placemark><name>${esc(t.name)}</name><description>${esc(`${POINT_KINDS.find((k) => k.id === t.kind)!.label}${t.notes ? ": " + t.notes : ""}`)}</description><styleUrl>#p${i}</styleUrl><Point><coordinates>${num(t.lon)},${num(t.lat)},0</coordinates></Point></Placemark>`));
     o.push(`</Folder>`);
   }
   if (m.bullseye)
