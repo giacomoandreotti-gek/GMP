@@ -84,6 +84,7 @@ function parseWeather(w: any): Weather | undefined {
     cloudDensity: Math.max(0, num(w.cloudDensity, 0)), precip: Math.max(0, Math.round(num(w.precip, 0))),
     fogEnabled: w.fogEnabled === true, fogVisibilityM: Math.max(0, num(w.fogVisibilityM, 0)), fogThicknessFt: Math.max(0, num(w.fogThicknessFt, 0)),
     dustEnabled: w.dustEnabled === true, dustVisibilityM: Math.max(0, num(w.dustVisibilityM, 0)), turbulence: Math.max(0, num(w.turbulence, 0)),
+    ...(typeof w.note === "string" ? { note: w.note } : {}),
   };
 }
 

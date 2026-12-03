@@ -324,6 +324,13 @@ export default function App() {
       setInfoMsg(r.notes.join(" "));
     } catch (e) { setFileMsg(`Importazione non riuscita: ${(e as Error).message}`); setMizPending(null); }
   };
+  const weatherAnchor = useMemo(() => {
+    const w = active.waypoints[0];
+    const t = timed.find((v) => v.flight.id === active.id)?.times.takeoffMin ?? active.takeoffMin;
+    if (w) return { lat: w.lat, lon: w.lon, label: `${active.callsign} · ${w.name}`, takeoffMin: t };
+    if (mission.bullseye) return { lat: mission.bullseye.lat, lon: mission.bullseye.lon, label: "bullseye", takeoffMin: t };
+    return null;
+  }, [active, timed, mission.bullseye]);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const doExport = async (kind: ExportKind) => {
@@ -377,7 +384,8 @@ export default function App() {
           onAdd={addFlight} onDuplicate={duplicateFlight} onRemove={removeFlight} onChange={onFlightChange} />
         <MissionPanel mission={mission} coordFormat={coordFormat} onFormat={(f) => setPrefs((p) => ({ ...p, coordFormat: f }))}
           onChange={patchMission} onPlaceBullseye={() => chooseTool("bullseye")} lockAll={lockAll} />
-        <WeatherPanel weather={mission.weather} onChange={(w) => patchMission({ weather: w })} />
+        <WeatherPanel weather={mission.weather} onChange={(w) => patchMission({ weather: w })}
+          anchor={weatherAnchor} onReal={(r) => { patchMission({ weather: r.weather, wind: r.wind }); setInfoMsg(`Meteo reale applicato: ${r.note}. Vento a ${r.wind.length} livelli.`); }} />
         <SourcesPanel terrain={terrain} hgtInfo={hgtInfo} terrMsg={terrMsg} onTerrain={patchTerrain} onPickHgt={onPickHgt} onClearHgt={onClearHgt} sources={sources} status={status} message={srcMsg}
           onAddOnline={onAddOnline} onAddOffline={onAddOffline} onRemove={onRemoveSource}
           onMove={(id, d) => setSources((l) => moveSource(l, id, d))}

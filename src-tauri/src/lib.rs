@@ -73,6 +73,27 @@ fn file_read_range(path: String, offset: u64, len: usize) -> Result<Response, St
     Ok(Response::new(tilestore::read_range(&path, offset, len).map_err(err)?))
 }
 
+/// Siti da cui l'app può scaricare dati meteo (solo HTTPS, nessun reindirizzamento verso altri host).
+const HTTP_ALLOWED: &[&str] = &["api.open-meteo.com", "aviationweather.gov"];
+
+fn host_allowed(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else { return false };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    !host.contains('@') && !host.contains(':') && HTTP_ALLOWED.contains(&host)
+}
+
+/// Scarica un testo (JSON) da un host consentito. Fatto in Rust per evitare i limiti CORS del webview.
+#[tauri::command]
+fn http_get_text(url: String) -> Result<String, String> {
+    if !host_allowed(&url) { return Err("indirizzo non consentito".into()); }
+    let agent = ureq::AgentBuilder::new().redirects(0).timeout(std::time::Duration::from_secs(20)).build();
+    match agent.get(&url).set("User-Agent", "GekMissionPlanner/0.4").call() {
+        Ok(r) => r.into_string().map_err(err),
+        Err(ureq::Error::Status(code, r)) => Err(format!("HTTP {code}: {}", r.into_string().unwrap_or_default().chars().take(200).collect::<String>())),
+        Err(e) => Err(err(e)),
+    }
+}
+
 #[tauri::command]
 fn read_text_file(path: String) -> Result<String, String> {
     std::fs::read_to_string(&path).map_err(err)
@@ -108,7 +129,18 @@ fn write_text_file(path: String, contents: String) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::percent_decode;
+    use super::{host_allowed, percent_decode};
+    #[test]
+    fn http_allowlist() {
+        assert!(host_allowed("https://api.open-meteo.com/v1/forecast?x=1"));
+        assert!(host_allowed("https://aviationweather.gov/api/data/metar?ids=LICJ"));
+        assert!(!host_allowed("http://api.open-meteo.com/v1/forecast"));
+        assert!(!host_allowed("https://evil.com/api.open-meteo.com"));
+        assert!(!host_allowed("https://api.open-meteo.com@evil.com/"));
+        assert!(!host_allowed("https://api.open-meteo.com:8443/"));
+        assert!(!host_allowed("https://api.open-meteo.com.evil.com/"));
+    }
+
     #[test]
     fn decodes_paths() {
         assert_eq!(percent_decode("C%3A%5CUsers%5Cdi%20Gek%5Cfile%C3%A8.pdf").unwrap(), "C:\\Users\\di Gek\\fileè.pdf");
@@ -131,6 +163,7 @@ pub fn run() {
             hgt_tile,
             file_size,
             file_read_range,
+            http_get_text,
             read_text_file,
             write_text_file,
             write_bytes_file

@@ -67,3 +67,11 @@ export async function readFileBytes(path: string): Promise<Uint8Array> {
   const size = await fileSize(path);
   return new Uint8Array(await fileReadRange(path, 0, size));
 }
+
+/** Scarica testo/JSON da un host consentito: via Rust nell'app (niente CORS), via fetch nel browser. */
+export async function httpGetText(url: string): Promise<string> {
+  if (isTauri) return invoke<string>("http_get_text", { url });
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.text();
+}

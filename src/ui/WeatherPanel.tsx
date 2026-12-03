@@ -1,16 +1,48 @@
 import type { Weather } from "../core/types";
+import { useState } from "react";
 import { defaultWeather } from "../core/mission";
+import { fetchRealWeather, type RealWeather } from "../core/realweatherNet";
 
 const PRECIP = ["Nessuna", "Pioggia", "Temporale", "Neve", "Bufera di neve"];
 const SRC = { manual: "manuale", dcs: "da DCS", real: "reale" } as const;
 
-export function WeatherPanel({ weather, onChange }: { weather: Weather | undefined; onChange: (w: Weather | undefined) => void }) {
+interface Anchor { lat: number; lon: number; label: string; takeoffMin: number }
+
+export function WeatherPanel({ weather, onChange, anchor, onReal }: {
+  weather: Weather | undefined; onChange: (w: Weather | undefined) => void;
+  anchor: Anchor | null; onReal: (r: RealWeather) => void;
+}) {
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const download = async () => {
+    if (!anchor) return;
+    setBusy(true); setErr(null);
+    try { onReal(await fetchRealWeather(anchor.lat, anchor.lon, date, anchor.takeoffMin)); }
+    catch (e) { setErr(String((e as Error)?.message ?? e)); }
+    finally { setBusy(false); }
+  };
+  const realBox = (
+    <div className="realbox">
+      <div className="row">
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <button onClick={download} disabled={!anchor || busy || !date}>{busy ? "Scarico…" : "Scarica meteo reale"}</button>
+      </div>
+      <p className="hint">{anchor ? `Per ${anchor.label} (${anchor.lat.toFixed(2)}°, ${anchor.lon.toFixed(2)}°), ora di decollo del volo attivo. Sostituisce meteo e vento.` : "Servono un waypoint o il bullseye per sapere dove scaricare."}</p>
+      {err && <p className="err">{err}</p>}
+    </div>
+  );
+  return <WeatherBody weather={weather} onChange={onChange} realBox={realBox} />;
+}
+
+function WeatherBody({ weather, onChange, realBox }: { weather: Weather | undefined; onChange: (w: Weather | undefined) => void; realBox: JSX.Element }) {
   if (!weather) {
     return (
       <div className="panel">
         <h3>Meteo</h3>
         <p className="hint">Nessun dato meteo. Importando un .miz arriva quello di DCS; qui puoi impostarlo a mano.</p>
         <div className="btnrow"><button onClick={() => onChange(defaultWeather())}>Imposta meteo manuale</button></div>
+        {realBox}
       </div>
     );
   }
@@ -54,6 +86,8 @@ export function WeatherPanel({ weather, onChange }: { weather: Weather | undefin
       <label className="inline"><input type="checkbox" checked={weather.dustEnabled} onChange={(e) => set({ dustEnabled: e.target.checked })} /> Polvere</label>
       {weather.dustEnabled && <label>Visibilità polvere (m) {num(weather.dustVisibilityM, (n) => set({ dustVisibilityM: n }), 0, 3000, 50)}</label>}
       <p className="hint">Il vento si imposta nella sezione Missione. Le impostazioni vengono scritte nel .miz con «Aggiorna copia .miz».</p>
+      {weather.note && <p className="hint">{weather.note}</p>}
+      {realBox}
       <div className="btnrow"><button onClick={() => onChange(undefined)}>Rimuovi meteo</button></div>
     </div>
   );

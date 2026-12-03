@@ -106,6 +106,8 @@ export interface Weather {
   dustVisibilityM: number;
   /** Turbolenza al suolo, valore DCS grezzo. */
   turbulence: number;
+  /** Origine dei dati reali (fonte, ora, avvertenze). */
+  note?: string;
 }
 
 /** Collegamento a una missione DCS importata. */
