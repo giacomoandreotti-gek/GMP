@@ -14,7 +14,7 @@ const kmlColor = (c: string, a = "ff") => { const h = hex(c); return `${a}${h.sl
 export function toGpx(m: Mission): string {
   const o: string[] = [];
   o.push(`<?xml version="1.0" encoding="UTF-8"?>`);
-  o.push(`<gpx version="1.1" creator="Gek Mission Planner" xmlns="http://www.topografix.com/GPX/1/1">`);
+  o.push(`<gpx version="1.1" creator="Gek Mission Planning Station" xmlns="http://www.topografix.com/GPX/1/1">`);
   o.push(`<metadata><name>${esc(m.name)}</name></metadata>`);
   for (const f of m.flights) for (const w of f.waypoints)
     o.push(`<wpt lat="${num(w.lat)}" lon="${num(w.lon)}"><ele>${num(w.altFt * FT)}</ele><name>${esc(`${f.callsign} ${w.name}`)}</name><type>${w.kind}</type></wpt>`);

@@ -31,13 +31,13 @@ export async function pickFile(name: string, extensions: string[]): Promise<stri
 }
 
 export async function loadMissionFile(): Promise<{ path: string; text: string } | null> {
-  const path = await pickFile("Missione GMP", ["gmp", "json"]);
+  const path = await pickFile("Missione GMPS", ["gmp", "json"]);
   if (!path) return null;
   return { path, text: await invoke<string>("read_text_file", { path }) };
 }
 
 export async function saveMissionFile(suggested: string, text: string): Promise<string | null> {
-  const path = await save({ defaultPath: suggested, filters: [{ name: "Missione GMP", extensions: ["gmp"] }] });
+  const path = await save({ defaultPath: suggested, filters: [{ name: "Missione GMPS", extensions: ["gmp"] }] });
   if (!path) return null;
   await invoke("write_text_file", { path, contents: text });
   return path;

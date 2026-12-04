@@ -28,22 +28,24 @@ export function rectRing(a: [number, number], b: [number, number]): Pos[] {
 
 /** Features (linee e poligoni) di un disegno; il testo non ne ha: si disegna con un marker HTML. */
 export function drawingFeatures(d: Drawing): GeoJSON.Feature[] {
-  const props = { id: d.id, color: d.color, width: d.width };
-  const line = (coordinates: Pos[]): GeoJSON.Feature => ({ type: "Feature", properties: props, geometry: { type: "LineString", coordinates } });
+  const props = { id: d.id, color: d.color, width: d.width, dash: d.dash ?? "solid", lop: d.opacity ?? 1, fop: d.fillOpacity ?? 0.15 };
+  const line = (coordinates: Pos[], extra: Record<string, unknown> = {}): GeoJSON.Feature => ({ type: "Feature", properties: { ...props, ...extra }, geometry: { type: "LineString", coordinates } });
   switch (d.kind) {
-    case "arrow": {
-      const [a, b] = d.points;
-      const [w1, w2] = arrowHead(a, b);
-      return [line([ll(a), ll(b)]), line([w1, ll(b), w2])];
+    case "arrow": case "line": {
+      const p = d.points, n = p.length;
+      const out = [line(p.map(ll))];
+      const end = d.kind === "arrow" ? d.arrowEnd !== false : !!d.arrowEnd;
+      if (end && n >= 2) { const [w1, w2] = arrowHead(p[n - 2], p[n - 1]); out.push(line([w1, ll(p[n - 1]), w2], { dash: "solid" })); }
+      if (d.arrowStart && n >= 2) { const [w1, w2] = arrowHead(p[1], p[0]); out.push(line([w1, ll(p[0]), w2], { dash: "solid" })); }
+      return out;
     }
-    case "line": return [line(d.points.map(ll))];
     case "circle": {
       const ring = circleRing(d.points[0], d.points[1]);
-      return [{ type: "Feature", properties: { ...props, fill: true }, geometry: { type: "Polygon", coordinates: [ring] } }];
+      return [{ type: "Feature", properties: { ...props, fill: true }, geometry: { type: "Polygon", coordinates: [ring] } }, line(ring)];
     }
     case "rect": {
       const ring = rectRing(d.points[0], d.points[1]);
-      return [{ type: "Feature", properties: { ...props, fill: true }, geometry: { type: "Polygon", coordinates: [ring] } }];
+      return [{ type: "Feature", properties: { ...props, fill: true }, geometry: { type: "Polygon", coordinates: [ring] } }, line(ring)];
     }
     default: return [];
   }

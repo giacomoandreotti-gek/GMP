@@ -33,7 +33,7 @@ export async function runExport(kind: ExportKind, c: Ctx): Promise<string | null
     }
     if (!c.mission.flights.some((f) => f.dcsGroupId !== undefined)) throw new Error("Nessun volo di questa missione proviene da un .miz.");
     const bytes = exportToMiz(src, c.mission);
-    const path = await saveBytes(`${src.fileName.replace(/\.miz$/i, "")}_GMP.miz`, bytes, "Missione DCS", "miz", "application/zip");
+    const path = await saveBytes(`${src.fileName.replace(/\.miz$/i, "")}_GMPS.miz`, bytes, "Missione DCS", "miz", "application/zip");
     return path ? `Creato ${path}: l'originale non è stato modificato` : null;
   }
   if (kind === "gpx" || kind === "kml") {

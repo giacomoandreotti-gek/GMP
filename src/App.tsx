@@ -19,7 +19,7 @@ import { WeatherPanel } from "./ui/WeatherPanel";
 import { importFromMiz, readMiz, type ImportOptions, type MizFile } from "./dcs/miz";
 import { readFileBytes } from "./platform";
 import { AeroPanel } from "./ui/AeroPanel";
-import { DrawPanel } from "./ui/DrawPanel";
+import { DrawPanel, type DrawStyle } from "./ui/DrawPanel";
 import { PointDbPanel, type DbSel } from "./ui/PointDbPanel";
 import { deleteLayer, layerGeoJson, listLayers, saveLayer, type PointLayer } from "./pointdb/store";
 import { navIcon } from "./aero/icons";
@@ -196,19 +196,29 @@ export default function App() {
   }, [zoneDraft]);
   // ---- Disegni liberi ----
   const [drawKind, setDrawKind] = useState<DrawKind>("arrow");
-  const [drawStyle, setDrawStyle] = useState({ color: "#ffffff", width: 3, size: 16 });
+  const [drawStyle, setDrawStyle] = useState<DrawStyle>({ color: "#ffffff", width: 3, size: 16, dash: "solid", opacity: 1, fillOpacity: 0.15, arrowStart: false, arrowEnd: false });
   const [drawPts, setDrawPts] = useState<[number, number][]>([]);
   const drawings = mission.drawings ?? [];
   const setDrawings = (fn: (d: Drawing[]) => Drawing[]) => setMission((m) => ({ ...m, drawings: fn(m.drawings ?? []) }));
+  const [selDrawing, setSelDrawing] = useState<string | null>(null);
+  const mapDrawing = (id: string, f: (pts: [number, number][]) => [number, number][]) => setDrawings((d) => d.map((x) => (x.id === id ? { ...x, points: f(x.points) } : x)));
+  const moveDrawingVertex = (id: string, i: number, lat: number, lon: number) => mapDrawing(id, (p) => p.map((x, k) => (k === i ? [lat, lon] : x)));
+  const moveDrawing = (id: string, dLat: number, dLon: number) => mapDrawing(id, (p) => p.map(([la, lo]) => [la + dLat, lo + dLon] as [number, number]));
+  const insertDrawingVertex = (id: string, i: number, lat: number, lon: number) => mapDrawing(id, (p) => [...p.slice(0, i), [lat, lon], ...p.slice(i)]);
+  const removeDrawingVertex = (id: string, i: number) => setDrawings((d) => d.map((x) => (x.id === id && x.kind === "line" && x.points.length > 2 ? { ...x, points: x.points.filter((_, k) => k !== i) } : x)));
+  useEffect(() => { if (selDrawing && !drawings.some((d) => d.id === selDrawing)) setSelDrawing(null); }, [drawings, selDrawing]);
   const startDraw = (k: DrawKind) => { setDrawKind(k); setTool("draw"); setDrawPts([]); setZoneDraft([]); setMeasure([]); setDock(null); };
+  const styleOf = (kind: DrawKind): Partial<Drawing> => ({ color: drawStyle.color, width: drawStyle.width, opacity: drawStyle.opacity,
+    ...(drawStyle.dash !== "solid" ? { dash: drawStyle.dash } : {}), ...(kind === "circle" || kind === "rect" ? { fillOpacity: drawStyle.fillOpacity } : {}),
+    ...(kind === "arrow" ? { arrowEnd: true } : kind === "line" ? { arrowStart: drawStyle.arrowStart, arrowEnd: drawStyle.arrowEnd } : {}) });
   const finishLine = () => {
     if (drawPts.length < 2) return;
-    setDrawings((d) => [...d, { id: `dr_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, kind: "line", points: drawPts, color: drawStyle.color, width: drawStyle.width }]);
+    setDrawings((d) => [...d, { id: `dr_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, kind: "line", points: drawPts, ...styleOf("line") } as Drawing]);
     setDrawPts([]);
   };
   const drawDraft = useMemo<Drawing | null>(() => {
     if (tool !== "draw" || drawPts.length === 0 || drawKind === "text") return null;
-    const base = { id: "draft", color: drawStyle.color, width: drawStyle.width };
+    const base = { id: "draft", color: drawStyle.color, width: drawStyle.width, opacity: drawStyle.opacity, dash: drawStyle.dash, fillOpacity: drawStyle.fillOpacity, arrowStart: drawStyle.arrowStart, arrowEnd: drawKind === "arrow" ? true : drawStyle.arrowEnd };
     return drawPts.length === 1 ? { ...base, kind: "line", points: [drawPts[0], drawPts[0]] } : { ...base, kind: drawKind, points: drawPts };
   }, [tool, drawPts, drawKind, drawStyle]);
   const insertWp = (idx: number, lat: number, lon: number) => {
@@ -242,7 +252,7 @@ export default function App() {
       case "zone": setZoneDraft((d) => [...d, [lat, lon]]); break;
       case "draw": {
         const mk = (kind: DrawKind, points: [number, number][], extra: Partial<Drawing> = {}): Drawing =>
-          ({ id: `dr_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, kind, points, color: drawStyle.color, width: drawStyle.width, ...extra });
+          ({ id: `dr_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, kind, points, ...styleOf(kind), ...extra } as Drawing);
         if (drawKind === "text") { setDrawings((d) => [...d, mk("text", [[lat, lon]], { text: "TESTO", size: drawStyle.size })]); setTool("none"); setDock("draw"); break; }
         if (drawKind === "line") { setDrawPts((d) => [...d, [lat, lon]]); break; }
         if (drawPts.length === 0) { setDrawPts([[lat, lon]]); break; }
@@ -530,7 +540,7 @@ export default function App() {
   return (
     <div className="app" style={{ "--aside-w": `${prefs.asideOpen ? prefs.asideW : 0}px`, "--vs-w": prefs.asideOpen ? "6px" : "0px", "--bottom-h": `${prefs.asideOpen ? prefs.bottomH : 0}px`, "--hs-h": prefs.asideOpen ? "6px" : "0px" } as React.CSSProperties}>
       <header>
-        <b className="logo" title="Gek Mission Planner">GMP</b>
+        <b className="logo" title="Gek Mission Planning Station">GMPS</b>
         <button onClick={() => { if (confirm("Scartare la missione corrente?")) { const m = newMission(); setMission(m); setActiveId(m.flights[0].id); setSelectedId(null); } }}>Nuova</button>
         <button onClick={openMission}>Apri…</button>
         <button onClick={importMiz} title="Importa una missione DCS (.miz)">Importa .miz…</button>
@@ -580,6 +590,7 @@ export default function App() {
 
       <main>
         <MapView drawings={drawings} drawDraft={drawDraft} onInsertWp={insertWp}
+          selectedDrawingId={selDrawing} onSelectDrawing={setSelDrawing} onMoveDrawingVertex={moveDrawingVertex} onMoveDrawing={moveDrawing} onInsertDrawingVertex={insertDrawingVertex} onRemoveDrawingVertex={removeDrawingVertex}
           onMoveDrawingText={(id, la, lo) => setDrawings((d) => d.map((x) => (x.id === id ? { ...x, points: [[la, lo]] } : x)))} losAreas={losAreas} volumes={volumes} airports={aeroGeo} navaids={navGeo} aeroShow={aeroShow} userPoints={dbGeo} userPointSel={dbSelPos} onSelectUserPoint={(layer, idx) => { setDbSel({ layer, idx }); setDock("pointdb"); }} airportSel={airport ? { lat: airport.lat, lon: airport.lon } : null}
           onSelectAirport={(id) => { setAirport(aero?.airports.find((a) => a.id === id) ?? null); if (id !== null) setDock("aero"); }} terrain={effTerrain} sources={readySources} flights={views} activeId={active.id} threats={mission.threats} zones={mission.zones}
           points={mission.points} selectedPointId={selectedPointId} onMovePoint={(id, la, lo) => changePoint(id, { lat: la, lon: lo })} onSelectPoint={(id) => { setSelectedPointId(id); }}
@@ -592,7 +603,7 @@ export default function App() {
         <div className="cursor">{curLabel}</div>
         {dock && (
           <Flyout id={dock} onClose={() => setDock(null)}>
-            {dock === "draw" && <DrawPanel drawings={drawings} activeKind={tool === "draw" ? drawKind : null} style={drawStyle} onStart={startDraw}
+            {dock === "draw" && <DrawPanel selectedId={selDrawing} onSelect={setSelDrawing} drawings={drawings} activeKind={tool === "draw" ? drawKind : null} style={drawStyle} onStart={startDraw}
               onStyle={(p) => setDrawStyle((s) => ({ ...s, ...p }))} onChange={(id, p) => setDrawings((d) => d.map((x) => (x.id === id ? { ...x, ...p } : x)))}
               onRemove={(id) => setDrawings((d) => d.filter((x) => x.id !== id))} onClear={() => setDrawings(() => [])}
               onFocus={(d) => { const la = d.points.map((x) => x[0]), lo = d.points.map((x) => x[1]); const pad = 0.05; fitTo([Math.min(...lo) - pad, Math.min(...la) - pad, Math.max(...lo) + pad, Math.max(...la) + pad]); }} />}

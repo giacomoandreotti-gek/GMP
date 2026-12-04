@@ -100,7 +100,14 @@ export type DrawKind = "arrow" | "line" | "circle" | "rect" | "text";
 export const DRAW_KINDS: { id: DrawKind; label: string }[] = [
   { id: "arrow", label: "Freccia" }, { id: "line", label: "Linea" }, { id: "circle", label: "Cerchio" }, { id: "rect", label: "Rettangolo" }, { id: "text", label: "Testo" },
 ];
-export interface Drawing { id: string; kind: DrawKind; points: [number, number][]; text?: string; color: string; width: number; size?: number }
+export interface Drawing { id: string; kind: DrawKind; points: [number, number][]; text?: string; color: string; width: number; size?: number; locked?: boolean;
+  /** Stile della linea (default continua), trasparenza di linea e di riempimento (0–1), punte di freccia agli estremi (freccia: fine=true se non indicato). */
+  dash?: DashStyle; opacity?: number; fillOpacity?: number; arrowStart?: boolean; arrowEnd?: boolean }
+export type DashStyle = "solid" | "dash" | "dot" | "dashdot" | "dashdotdot";
+export const DASH_STYLES: { id: DashStyle; label: string; array: number[] | null }[] = [
+  { id: "solid", label: "Continua", array: null }, { id: "dash", label: "Tratteggio", array: [4, 2] }, { id: "dot", label: "Punti", array: [0.1, 2] },
+  { id: "dashdot", label: "Tratto-punto", array: [4, 2, 0.1, 2] }, { id: "dashdotdot", label: "Tratto-punto-punto", array: [4, 2, 0.1, 2, 0.1, 2] },
+];
 
 /** Punti catalogati sulla mappa: navigazione, bersagli, intelligence... Ogni categoria ha simbolo e colore proprio. */
 export type PointKind = "nav" | "target" | "intel" | "tanker" | "base" | "hazard" | "other";

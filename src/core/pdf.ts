@@ -1,7 +1,7 @@
 /** Scrittore PDF minimale: una pagina per immagine JPEG (DCTDecode), senza dipendenze. */
 export interface PdfImage { jpeg: Uint8Array; width: number; height: number }
 
-export function buildPdf(images: PdfImage[], pageW = 432, pageH = 576, title = "GMP"): Uint8Array {
+export function buildPdf(images: PdfImage[], pageW = 432, pageH = 576, title = "GMPS"): Uint8Array {
   const enc = new TextEncoder();
   const chunks: Uint8Array[] = [];
   const offsets: number[] = [];
@@ -16,7 +16,7 @@ export function buildPdf(images: PdfImage[], pageW = 432, pageH = 576, title = "
   // 1 catalogo, 2 pagine, 3 info; per pagina i: pagina=4+3i, contenuto=5+3i, immagine=6+3i
   obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
   obj(2, `<< /Type /Pages /Count ${images.length} /Kids [${images.map((_, i) => `${4 + 3 * i} 0 R`).join(" ")}] >>`);
-  obj(3, `<< /Title (${title.replace(/[()\\]/g, "").replace(/[^\x20-\x7E]/g, "?")}) /Producer (Gek Mission Planner) >>`);
+  obj(3, `<< /Title (${title.replace(/[()\\]/g, "").replace(/[^\x20-\x7E]/g, "?")}) /Producer (Gek Mission Planning Station) >>`);
   images.forEach((im, i) => {
     const p = 4 + 3 * i;
     obj(p, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 ${p + 2} 0 R >> >> /Contents ${p + 1} 0 R >>`);

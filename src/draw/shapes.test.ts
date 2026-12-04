@@ -39,4 +39,19 @@ describe("disegni", () => {
     expect(r[1]).toMatchObject({ kind: "text", text: "FLOT", size: 48, color: "#ffffff" });
     expect(parseDrawings(undefined)).toEqual([]);
   });
+  it("stili: tratteggio e opacità finiscono nelle proprietà; le punte restano continue", () => {
+    const base = { id: "d", color: "#fff", width: 3 };
+    const f = drawingFeatures({ ...base, kind: "line", points: [[0, 0], [0, 1]], dash: "dashdot", opacity: 0.5, arrowStart: true, arrowEnd: true });
+    expect(f).toHaveLength(3);
+    expect(f[0].properties).toMatchObject({ dash: "dashdot", lop: 0.5 });
+    expect(f[1].properties?.dash).toBe("solid"); expect(f[2].properties?.dash).toBe("solid");
+    expect(drawingFeatures({ ...base, kind: "arrow", points: [[0, 0], [0, 1]], arrowEnd: false })).toHaveLength(1);
+    const c = drawingFeatures({ ...base, kind: "circle", points: [[0, 0], [0, 1]], fillOpacity: 0.4 });
+    expect(c).toHaveLength(2); expect(c[0].properties?.fop).toBe(0.4);
+  });
+  it("parseDrawings conserva stile, opacità e frecce, scarta valori non validi", () => {
+    const [d] = parseDrawings([{ kind: "line", points: [[0, 0], [1, 1]], dash: "dot", opacity: 7, arrowEnd: true, color: "#112233", width: 3 }, ]);
+    expect(d).toMatchObject({ dash: "dot", opacity: 1, arrowEnd: true });
+    expect(parseDrawings([{ kind: "line", points: [[0, 0], [1, 1]], dash: "boh" }])[0].dash).toBeUndefined();
+  });
 });

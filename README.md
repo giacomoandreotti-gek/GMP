@@ -1,4 +1,4 @@
-# Gek Mission Planner (GMP)
+# Gek Mission Planning Station (GMPS)
 
 Pianificatore di missioni per Windows 10/11 con calcolo automatico del carburante e mappe offline.
 GMP è sviluppato da zero (non deriva da CombatFlite).

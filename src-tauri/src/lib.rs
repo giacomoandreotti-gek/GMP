@@ -211,5 +211,5 @@ pub fn run() {
             write_bytes_file
         ])
         .run(tauri::generate_context!())
-        .expect("errore durante l'avvio di GMP");
+        .expect("errore durante l'avvio di GMPS");
 }

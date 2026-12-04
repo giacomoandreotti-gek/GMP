@@ -44,7 +44,7 @@ export function buildPages(inp: KneeboardInput): Page[] {
   const { mission: m, flight: f, plan, times, unit, coordFormat } = inp;
   const ac = getAircraft(f.aircraftId);
   const u = unit;
-  const foot = `${m.name} · ${f.callsign} · GMP`;
+  const foot = `${m.name} · ${f.callsign} · GMPS`;
   const pages: Page[] = [];
 
   // --- Brief
