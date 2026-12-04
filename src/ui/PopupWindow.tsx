@@ -12,11 +12,15 @@ export function PopupWindow({ win, title, onClosed, children }: { win: Window; t
     d.title = title;
     d.head.innerHTML = "";
     const meta = d.createElement("meta"); meta.setAttribute("charset", "utf-8"); d.head.appendChild(meta);
+    const base = d.createElement("base"); base.href = document.baseURI; d.head.appendChild(base); // risolve i percorsi relativi (font, immagini)
     // Copia fogli di stile (URL assoluti: la finestra parte da about:blank) e classi/variabili del documento principale.
-    document.head.querySelectorAll("link[rel=stylesheet], style").forEach((el) => {
-      if (el instanceof HTMLLinkElement) { const l = d.createElement("link"); l.rel = "stylesheet"; l.href = el.href; d.head.appendChild(l); }
-      else d.head.appendChild(el.cloneNode(true));
-    });
+    // Il CSS viene incollato come testo (non come <link>): una finestra about:blank può non riuscire a caricare i file dell'app.
+    let css = "";
+    for (const sheet of Array.from(document.styleSheets)) {
+      try { css += Array.from(sheet.cssRules).map((r) => r.cssText).join("\n") + "\n"; }
+      catch { if (sheet.href) { const l = d.createElement("link"); l.rel = "stylesheet"; l.href = sheet.href; d.head.appendChild(l); } }
+    }
+    const st = d.createElement("style"); st.textContent = css; d.head.appendChild(st);
     d.documentElement.className = document.documentElement.className;
     d.documentElement.setAttribute("style", document.documentElement.getAttribute("style") ?? "");
     d.body.className = "popup-body";

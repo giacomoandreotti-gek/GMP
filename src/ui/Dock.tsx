@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 export type DockId = "draw" | "points" | "threats" | "bullseye" | "weather" | "aero" | "maps" | "terrain" | "pointdb";
 
@@ -40,8 +40,24 @@ export function Dock({ open, onToggle, counts, measuring, onMeasure, drawing, de
 
 export function Flyout({ id, onClose, onDetach, onAttach, children }: { id: DockId; onClose?: () => void; onDetach?: () => void; onAttach?: () => void; children: ReactNode }) {
   const item = DOCK_ITEMS.find((d) => d.id === id)!;
+  const sec = useRef<HTMLElement>(null);
+  const [w, setW] = useState<number | null>(() => { try { const v = Number(localStorage.getItem(`gmp.flyw.${id}`)); return v >= 300 ? v : null; } catch { return null; } });
+  /** Ridimensiona trascinando il bordo sinistro; la larghezza è ricordata per ogni tool. */
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = sec.current; if (!el) return;
+    e.preventDefault(); (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = el.offsetWidth, max = (el.parentElement?.clientWidth ?? 1200) - 8;
+    const move = (ev: PointerEvent) => setW(Math.round(Math.max(300, Math.min(max, w0 + (x0 - ev.clientX)))));
+    const up = (ev: PointerEvent) => {
+      (e.target as HTMLElement).releasePointerCapture?.(ev.pointerId);
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
+      try { localStorage.setItem(`gmp.flyw.${id}`, String(Math.round(el.offsetWidth))); } catch { /* ok */ }
+    };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
   return (
-    <section className={`flyout ${id === "points" || id === "threats" ? "wide" : ""} ${onAttach ? "detached" : ""}`} data-flyout={id}>
+    <section ref={sec} style={!onAttach && w ? { width: w, maxWidth: "98%" } : undefined} className={`flyout ${id === "points" || id === "threats" ? "wide" : ""} ${onAttach ? "detached" : ""}`} data-flyout={id}>
+      {!onAttach && <div className="flyresize" onPointerDown={startResize} onDoubleClick={() => { setW(null); try { localStorage.removeItem(`gmp.flyw.${id}`); } catch { /* ok */ } }} title="Trascina per ridimensionare (doppio clic: larghezza originale)" data-resize={id} />}
       <div className="flyouthead"><span className="flyouticon">{item.icon}</span><b>{item.label}</b><span className="grow" />
         {onDetach && <button onClick={onDetach} title="Stacca in una finestra separata (spostabile su un altro monitor)" data-detach={id}>⧉ Stacca</button>}
         {onAttach && <button onClick={onAttach} title="Riattacca al pannello dei tool" data-attach={id}>⇲ Riattacca</button>}
