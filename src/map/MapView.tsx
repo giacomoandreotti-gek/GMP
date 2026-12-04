@@ -69,6 +69,11 @@ interface Props {
   onMoveThreat: (id: string, lat: number, lon: number) => void;
   onMoveBullseye: (lat: number, lon: number) => void;
   onSelectWp: (id: string) => void;
+  /** Doppio clic su un elemento: apre la finestra corrispondente. */
+  onOpen: (kind: "wp" | "threat" | "zone" | "point" | "bullseye" | "drawing", id: string) => void;
+  onDeselectAll: () => void;
+  selectedThreatId: string | null; onSelectThreat: (id: string) => void;
+  bullseyeSelected: boolean; onSelectBullseye: () => void;
   onSelectZone: (id: string | null) => void;
   onMoveZoneVertex: (zoneId: string, idx: number, lat: number, lon: number) => void;
   onMoveZone: (zoneId: string, dLat: number, dLon: number) => void;
@@ -125,7 +130,7 @@ const poly = (ring: [number, number][]): GeoJSON.Feature<GeoJSON.Polygon> =>
 interface MarkerItem {
   key: string; lng: number; lat: number; className: string; html: string;
   draggable?: boolean; anchor?: maplibregl.PositionAnchor; offset?: [number, number];
-  onDragEnd?: (lat: number, lon: number) => void; onClick?: () => void; onContext?: () => void; style?: Record<string, string>;
+  onDragEnd?: (lat: number, lon: number) => void; onClick?: () => void; onDblClick?: () => void; onContext?: () => void; style?: Record<string, string>;
 }
 
 function reconcile(map: maplibregl.Map, store: Map<string, maplibregl.Marker>, items: MarkerItem[]) {
@@ -139,14 +144,15 @@ function reconcile(map: maplibregl.Map, store: Map<string, maplibregl.Marker>, i
         .setLngLat([it.lng, it.lat]).addTo(map);
       const m = mk;
       el.addEventListener("click", (ev) => { ev.stopPropagation(); (el as any)._onClick?.(); });
+      el.addEventListener("dblclick", (ev) => { ev.stopPropagation(); ev.preventDefault(); (el as any)._onDbl?.(); });
       el.addEventListener("contextmenu", (ev) => { ev.preventDefault(); ev.stopPropagation(); (el as any)._onContext?.(); });
       m.on("dragend", () => { const ll = m.getLngLat(); (el as any)._onDragEnd?.(ll.lat, ll.lng); });
       store.set(it.key, mk);
     } else {
       mk.setLngLat([it.lng, it.lat]);
     }
-    const el = mk.getElement() as HTMLElement & { _onClick?: () => void; _onDragEnd?: (a: number, b: number) => void; _onContext?: () => void };
-    el._onClick = it.onClick; el._onDragEnd = it.onDragEnd; el._onContext = it.onContext;
+    const el = mk.getElement() as HTMLElement & { _onClick?: () => void; _onDbl?: () => void; _onDragEnd?: (a: number, b: number) => void; _onContext?: () => void };
+    el._onClick = it.onClick; el._onDbl = it.onDblClick; el._onDragEnd = it.onDragEnd; el._onContext = it.onContext;
     mk.setDraggable(!!it.draggable);
     // classList: non cancellare "maplibregl-marker", che posiziona l'elemento
     for (const c of [...el.classList]) if (c !== "maplibregl-marker" && !c.startsWith("maplibregl-")) el.classList.remove(c);
@@ -227,6 +233,15 @@ export function MapView(p: Props) {
       syncOverlays();
       syncTerrain();
     });
+    m.on("dblclick", (e) => {
+      if (cb.current.tool !== "none") return;
+      const box: [[number, number], [number, number]] = [[e.point.x - 7, e.point.y - 7], [e.point.x + 7, e.point.y + 7]];
+      const dl = ["drawings-fill", ...DASH_STYLES.map((d) => (d.id === "solid" ? "drawings-line" : `drawings-line-${d.id}`))].filter((l) => m.getLayer(l));
+      const dr = m.queryRenderedFeatures(box, { layers: dl })[0];
+      if (dr) { cb.current.onOpen("drawing", dr.properties?.id as string); return; }
+      const z = m.queryRenderedFeatures(box, { layers: ["zones-fill", "zones-open"].filter((l) => m.getLayer(l)) })[0];
+      if (z) cb.current.onOpen("zone", z.properties?.id as string);
+    });
     m.on("click", (e) => {
       if (cb.current.tool === "none") {
         const ap = m.queryRenderedFeatures(e.point, { layers: ["airports-large", "airports-medium", "airports-small"].filter((l) => m.getLayer(l)) })[0];
@@ -239,7 +254,8 @@ export function MapView(p: Props) {
         if (dr) { cb.current.onSelectDrawing(dr.properties?.id as string); cb.current.onSelectZone(null); return; }
         cb.current.onSelectDrawing(null);
         const f = m.queryRenderedFeatures([[e.point.x - 6, e.point.y - 6], [e.point.x + 6, e.point.y + 6]], { layers: ["zones-fill", "zones-open"] })[0];
-        cb.current.onSelectZone((f?.properties?.id as string | undefined) ?? null);
+        if (f) { cb.current.onSelectZone(f.properties?.id as string); return; }
+        cb.current.onSelectZone(null); cb.current.onDeselectAll();
       }
       cb.current.onClick(e.lngLat.lat, e.lngLat.lng);
     });
@@ -390,7 +406,7 @@ export function MapView(p: Props) {
           html: `${w.kind === "target"
             ? `<span class="dot k-target"><svg viewBox="0 0 22 22"><polygon points="11,1.5 21,20 1,20" fill="${active.flight.color}" stroke="#1b1300" stroke-width="2" stroke-linejoin="round"/></svg><b>${i + 1}</b></span>`
             : `<span class="dot k-${w.kind}" style="background:${active.flight.color}">${i + 1}</span>`}<span class="lbl">${esc(w.name)}${fuel ? `<br>${fuel.status === "empty" ? "VUOTO" : `${fmtFuel(fuel.fuelRemainingLb, q.unit)} ${q.unit}`}` : ""}</span>`,
-          onDragEnd: (la, lo) => cb.current.onMoveWp(w.id, la, lo), onClick: () => cb.current.onSelectWp(w.id),
+          onDragEnd: (la, lo) => cb.current.onMoveWp(w.id, la, lo), onClick: () => cb.current.onSelectWp(w.id), onDblClick: () => cb.current.onOpen("wp", w.id),
         });
       });
     }
@@ -407,7 +423,7 @@ export function MapView(p: Props) {
       const dl = q.lockAll || !!d.locked;
       items.push({ key: `dr:${d.id}`, lng: d.points[0][1], lat: d.points[0][0], draggable: !dl, anchor: "center", offset: [0, 0], className: `draw-text ${d.id === q.selectedDrawingId ? "sel" : ""}`,
         html: `<span style="color:${d.color};font-size:${d.size ?? 16}px">${esc(d.text ?? "")}</span>`,
-        onClick: () => cb.current.onSelectDrawing(d.id),
+        onClick: () => cb.current.onSelectDrawing(d.id), onDblClick: () => cb.current.onOpen("drawing", d.id),
         onDragEnd: (la, lo) => cb.current.onMoveDrawingText(d.id, la, lo) });
     }
     const sd = q.drawings.find((d) => d.id === q.selectedDrawingId);
@@ -430,29 +446,29 @@ export function MapView(p: Props) {
     for (const t of q.threats) {
       const col = THREAT_KINDS.find((k) => k.id === t.kind)!.color;
       const lk = q.lockAll || t.locked;
-      items.push({ key: `th:${t.id}`, lng: t.lon, lat: t.lat, draggable: !lk, className: `thr-marker ${lk ? "locked" : ""}`,
+      items.push({ key: `th:${t.id}`, lng: t.lon, lat: t.lat, draggable: !lk, className: `thr-marker ${lk ? "locked" : ""} ${t.id === q.selectedThreatId ? "sel" : ""}`,
         html: `<span class="tdot" style="background:${col}"></span><span class="lbl">${esc(t.name)} · ${t.rangeNm} nm</span>`,
-        onDragEnd: (la, lo) => cb.current.onMoveThreat(t.id, la, lo) });
+        onDragEnd: (la, lo) => cb.current.onMoveThreat(t.id, la, lo), onClick: () => cb.current.onSelectThreat(t.id), onDblClick: () => cb.current.onOpen("threat", t.id) });
     }
     for (const t of q.points) {
       const lk = q.lockAll || t.locked;
       items.push({ key: `pt:${t.id}`, lng: t.lon, lat: t.lat, draggable: !lk, className: `pt-marker ${lk ? "locked" : ""} ${t.id === q.selectedPointId ? "sel" : ""}`,
         html: `${pointSvg(t.kind, pointColor(t))}<span class="lbl">${esc(t.name)}</span>`,
-        onDragEnd: (la, lo) => cb.current.onMovePoint(t.id, la, lo), onClick: () => cb.current.onSelectPoint(t.id) });
+        onDragEnd: (la, lo) => cb.current.onMovePoint(t.id, la, lo), onClick: () => cb.current.onSelectPoint(t.id), onDblClick: () => cb.current.onOpen("point", t.id) });
     }
     for (const z of q.zones) {
       if (z.points.length < (z.open ? 2 : 3)) continue;
       const la = z.points.reduce((s, x) => s + x[0], 0) / z.points.length, lo = z.points.reduce((s, x) => s + x[1], 0) / z.points.length;
       const col = ZONE_KINDS.find((k) => k.id === z.kind)!.color;
       items.push({ key: `zn:${z.id}`, lng: lo, lat: la, anchor: "center", offset: [0, 0], className: "zone-label",
-        html: `<span style="color:${col}">${esc(z.name)}</span>` });
+        html: `<span style="color:${col}">${esc(z.name)}</span>`, onClick: () => cb.current.onSelectZone(z.id), onDblClick: () => cb.current.onOpen("zone", z.id) });
     }
     if (q.bullseye) {
       const b = q.bullseye;
       const lk = q.lockAll || b.locked;
-      items.push({ key: "be", lng: b.lon, lat: b.lat, draggable: !lk, anchor: "center", offset: [0, 0], className: `be-marker ${lk ? "locked" : ""}`,
+      items.push({ key: "be", lng: b.lon, lat: b.lat, draggable: !lk, anchor: "center", offset: [0, 0], className: `be-marker ${lk ? "locked" : ""} ${q.bullseyeSelected ? "sel" : ""}`,
         html: `<span class="bdot">⊕</span><span class="lbl">${esc(b.name)}</span>`,
-        onDragEnd: (la, lo) => cb.current.onMoveBullseye(la, lo) });
+        onDragEnd: (la, lo) => cb.current.onMoveBullseye(la, lo), onClick: () => cb.current.onSelectBullseye(), onDblClick: () => cb.current.onOpen("bullseye", "be") });
     }
     const sz = q.zones.find((z) => z.id === q.selectedZoneId);
     if (sz && !(q.lockAll || sz.locked)) {
@@ -483,7 +499,7 @@ export function MapView(p: Props) {
   useEffect(() => { if (loaded.current) syncOverlays(); },
     [p.flights, p.activeId, p.threats, p.zones, p.bullseye, p.zoneDraft, p.measure, p.selectedZoneId, p.losAreas, p.volumes, p.drawings, p.drawDraft]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (map.current) syncMarkers(); },
-    [p.flights, p.activeId, p.threats, p.points, p.selectedPointId, p.zones, p.bullseye, p.selectedId, p.selectedZoneId, p.lockAll, p.unit, p.measure, p.magVarDeg, p.drawings, p.selectedDrawingId]); // eslint-disable-line react-hooks/exhaustive-deps
+    [p.flights, p.activeId, p.threats, p.points, p.selectedPointId, p.zones, p.bullseye, p.selectedId, p.selectedZoneId, p.lockAll, p.unit, p.measure, p.magVarDeg, p.drawings, p.selectedDrawingId, p.selectedThreatId, p.bullseyeSelected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (box.current) box.current.style.cursor = p.tool !== "none" ? "crosshair" : ""; }, [p.tool]);
   useEffect(() => {

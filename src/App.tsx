@@ -201,6 +201,14 @@ export default function App() {
   const drawings = mission.drawings ?? [];
   const setDrawings = (fn: (d: Drawing[]) => Drawing[]) => setMission((m) => ({ ...m, drawings: fn(m.drawings ?? []) }));
   const [selDrawing, setSelDrawing] = useState<string | null>(null);
+  const [selThreat, setSelThreat] = useState<string | null>(null);
+  const [selBe, setSelBe] = useState(false);
+  type SelKind = "wp" | "threat" | "zone" | "point" | "bullseye" | "drawing";
+  /** Seleziona un solo elemento alla volta (gli altri vengono deselezionati). */
+  const pick = (k: SelKind | null, id: string | null = null) => {
+    setSelectedId(k === "wp" ? id : null); setSelThreat(k === "threat" ? id : null); setSelectedZoneId(k === "zone" ? id : null);
+    setSelectedPointId(k === "point" ? id : null); setSelBe(k === "bullseye"); setSelDrawing(k === "drawing" ? id : null);
+  };
   const mapDrawing = (id: string, f: (pts: [number, number][]) => [number, number][]) => setDrawings((d) => d.map((x) => (x.id === id ? { ...x, points: f(x.points) } : x)));
   const moveDrawingVertex = (id: string, i: number, lat: number, lon: number) => mapDrawing(id, (p) => p.map((x, k) => (k === i ? [lat, lon] : x)));
   const moveDrawing = (id: string, dLat: number, dLon: number) => mapDrawing(id, (p) => p.map(([la, lo]) => [la + dLat, lo + dLon] as [number, number]));
@@ -270,14 +278,19 @@ export default function App() {
       if (e.key === "Escape") { setTool("none"); setZoneDraft([]); setMeasure([]); setDrawPts([]); }
       if (e.key === "Enter" && tool === "draw" && drawKind === "line") finishLine();
       if (e.key === "Enter" && tool === "zone") finishZone(zoneDraft.length < 3);
-      if ((e.key === "Delete" || e.key === "Backspace") && selectedId) {
-        const w = active.waypoints.find((x) => x.id === selectedId);
-        if (w && !(lockAll || w.locked)) removeWp(selectedId);
+      if (e.key === "Delete" || e.key === "Backspace") {
+        const free = (l?: boolean) => !(lockAll || l);
+        if (selectedId) { const w = active.waypoints.find((x) => x.id === selectedId); if (w && free(w.locked)) removeWp(selectedId); }
+        else if (selThreat) { const t = mission.threats.find((x) => x.id === selThreat); if (t && free(t.locked)) setMission((m) => ({ ...m, threats: m.threats.filter((x) => x.id !== selThreat) })); }
+        else if (selectedZoneId) { const z = mission.zones.find((x) => x.id === selectedZoneId); if (z && free(z.locked)) setMission((m) => ({ ...m, zones: m.zones.filter((x) => x.id !== selectedZoneId) })); }
+        else if (selectedPointId) { const t = mission.points.find((x) => x.id === selectedPointId); if (t && free(t.locked)) setMission((m) => ({ ...m, points: m.points.filter((x) => x.id !== selectedPointId) })); }
+        else if (selBe) { if (mission.bullseye && free(mission.bullseye.locked)) patchMission({ bullseye: null }); }
+        else if (selDrawing) { const d = drawings.find((x) => x.id === selDrawing); if (d && free(d.locked)) setDrawings((ds) => ds.filter((x) => x.id !== selDrawing)); }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedId, removeWp, tool, finishZone, active, lockAll, drawKind, drawPts, drawStyle, zoneDraft]);
+  }, [selectedId, selThreat, selectedZoneId, selectedPointId, selBe, selDrawing, mission, drawings, patchMission, removeWp, tool, finishZone, active, lockAll, drawKind, drawPts, drawStyle, zoneDraft]);
 
   // ---- Sorgenti mappa ----
   const attached = useRef(new Set<string>());
@@ -390,6 +403,12 @@ export default function App() {
   };
   // --- LOS delle minacce sul terreno, cupole e cilindri 3D ---
   const [dock, setDock] = useState<DockId | null>(null);
+  /** Doppio clic su un elemento della mappa: lo seleziona e apre la finestra corrispondente. */
+  const openElem = (k: SelKind, id: string) => {
+    pick(k, id);
+    if (k === "wp") { setPrefs((p) => ({ ...p, asideOpen: true })); setDock(null); }
+    else setDock(({ threat: "threats", zone: "threats", point: "points", bullseye: "bullseye", drawing: "draw" } as const)[k]);
+  };
   const toggleDock = (id: DockId) => setDock((d) => (d === id ? null : id));
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) setDock(null); };
@@ -590,15 +609,16 @@ export default function App() {
 
       <main>
         <MapView drawings={drawings} drawDraft={drawDraft} onInsertWp={insertWp}
-          selectedDrawingId={selDrawing} onSelectDrawing={setSelDrawing} onMoveDrawingVertex={moveDrawingVertex} onMoveDrawing={moveDrawing} onInsertDrawingVertex={insertDrawingVertex} onRemoveDrawingVertex={removeDrawingVertex}
+          selectedDrawingId={selDrawing} onSelectDrawing={(id) => (id ? pick("drawing", id) : setSelDrawing(null))} onMoveDrawingVertex={moveDrawingVertex} onMoveDrawing={moveDrawing} onInsertDrawingVertex={insertDrawingVertex} onRemoveDrawingVertex={removeDrawingVertex}
           onMoveDrawingText={(id, la, lo) => setDrawings((d) => d.map((x) => (x.id === id ? { ...x, points: [[la, lo]] } : x)))} losAreas={losAreas} volumes={volumes} airports={aeroGeo} navaids={navGeo} aeroShow={aeroShow} userPoints={dbGeo} userPointSel={dbSelPos} onSelectUserPoint={(layer, idx) => { setDbSel({ layer, idx }); setDock("pointdb"); }} airportSel={airport ? { lat: airport.lat, lon: airport.lon } : null}
           onSelectAirport={(id) => { setAirport(aero?.airports.find((a) => a.id === id) ?? null); if (id !== null) setDock("aero"); }} terrain={effTerrain} sources={readySources} flights={views} activeId={active.id} threats={mission.threats} zones={mission.zones}
-          points={mission.points} selectedPointId={selectedPointId} onMovePoint={(id, la, lo) => changePoint(id, { lat: la, lon: lo })} onSelectPoint={(id) => { setSelectedPointId(id); }}
+          points={mission.points} selectedPointId={selectedPointId} onMovePoint={(id, la, lo) => changePoint(id, { lat: la, lon: lo })} onSelectPoint={(id) => pick("point", id)}
           bullseye={mission.bullseye} unit={unit} magVarDeg={mission.magVarDeg} selectedId={selectedId} selectedZoneId={selectedZoneId} lockAll={lockAll} tool={tool}
           zoneDraft={zoneDraft} measure={measure} fitBounds={fit} onClick={onMapClick}
           onMoveWp={(id, la, lo) => changeWp(id, { lat: la, lon: lo })} onMoveThreat={(id, la, lo) => changeThreat(id, { lat: la, lon: lo })}
           onMoveBullseye={(la, lo) => setMission((m) => (m.bullseye ? { ...m, bullseye: { ...m.bullseye, lat: la, lon: lo } } : m))}
-          onSelectWp={setSelectedId} onSelectZone={setSelectedZoneId} onMoveZoneVertex={moveZoneVertex} onMoveZone={moveZone}
+          onSelectWp={(id) => pick("wp", id)} onSelectZone={(id) => (id ? pick("zone", id) : setSelectedZoneId(null))}
+          onOpen={openElem} onDeselectAll={() => pick(null)} selectedThreatId={selThreat} onSelectThreat={(id) => pick("threat", id)} bullseyeSelected={selBe} onSelectBullseye={() => pick("bullseye")} onMoveZoneVertex={moveZoneVertex} onMoveZone={moveZone}
           onInsertZoneVertex={insertZoneVertex} onRemoveZoneVertex={removeZoneVertex} onCursor={(la, lo) => setCursor([la, lo])} />
         <div className="cursor">{curLabel}</div>
         {dock && (

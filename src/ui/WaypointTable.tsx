@@ -51,8 +51,8 @@ export function WaypointTable({ waypoints, selectedId, coordFormat, bullseye, ma
                 onClick={(e) => e.stopPropagation()} onChange={(e) => onChange(w.id, { altRef: e.target.value === "agl" ? "agl" : undefined })}>
                 <option value="msl">MSL</option><option value="agl">AGL</option>
               </select>
-              <button className="applyall" title={`Imposta ${w.altRef === "agl" ? "AGL" : "MSL"} su tutti i waypoint`}
-                onClick={(e) => { e.stopPropagation(); onApplyAll({ altRef: w.altRef === "agl" ? "agl" : undefined }); }}>⇊</button>
+              <button className="applyall" title={`Imposta ${w.altFt} ft ${w.altRef === "agl" ? "AGL" : "MSL"} su tutti i waypoint`}
+                onClick={(e) => { e.stopPropagation(); onApplyAll({ altFt: w.altFt, altRef: w.altRef === "agl" ? "agl" : undefined }); }}>⇊</button>
             </td>
             <td className="nw">
               <Num w={60} step={10} min={80} max={700} value={w.kias} onChange={(v) => onChange(w.id, { kias: v })} />
