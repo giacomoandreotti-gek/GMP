@@ -2,8 +2,8 @@
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 13px/1.4 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
-.app { display: grid; height: 100%; grid-template-columns: var(--aside-w, 340px) 6px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) 6px var(--bottom-h, 280px);
-  grid-template-areas: "head head head" "msg msg msg" "side vs map" "side vs hs" "side vs bottom"; }
+.app { display: grid; height: 100%; grid-template-columns: var(--aside-w, 340px) 6px minmax(0, 1fr) 68px; grid-template-rows: auto auto minmax(0, 1fr) 6px var(--bottom-h, 280px);
+  grid-template-areas: "head head head head" "msg msg msg msg" "side vs map dock" "side vs hs dock" "side vs bottom dock"; }
 .vsplit { grid-area: vs; cursor: col-resize; background: var(--line); touch-action: none; user-select: none; }
 .hsplit { grid-area: hs; cursor: row-resize; background: var(--line); touch-action: none; user-select: none; }
 .vsplit:hover, .hsplit:hover { background: var(--accent); }
@@ -158,3 +158,15 @@ tr.selrow { background: #243038; }
 .dbrow input[type="color"] { width: 28px; height: 22px; padding: 0; border: 0; background: none; }
 .hoverpop .maplibregl-popup-content { background: #101418; color: #e8eef2; padding: 5px 8px; font-size: 12px; border: 1px solid #39ff14; }
 .hoverpop .maplibregl-popup-tip { display: none; }
+
+/* dock di icone a destra (stile Photoshop) e finestre che si aprono sulla mappa */
+.dock { grid-area: dock; display: flex; flex-direction: column; gap: 2px; padding: 6px 4px; background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; }
+.dockbtn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 2px 5px; background: transparent; border: 1px solid transparent; color: var(--muted); font-size: 10px; line-height: 1.1; text-align: center; border-radius: 5px; }
+.dockbtn:hover { background: #222c38; color: var(--text); }
+.dockbtn.active { background: #2b3747; color: var(--accent); border-color: var(--accent); }
+.flyout { position: absolute; top: 0; right: 0; bottom: 0; width: min(390px, 92%); z-index: 6; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgba(0, 0, 0, .45); }
+.flyouthead { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-bottom: 1px solid var(--line); background: #151b22; }
+.flyouthead b { text-transform: uppercase; letter-spacing: .6px; font-size: 12px; color: var(--text); }
+.flyouticon { color: var(--accent); display: flex; }
+.flyoutbody { overflow-y: auto; min-height: 0; flex: 1; }
+.flyoutbody > .panel:first-child > h3:not(:has(.tag)) { display: none; }

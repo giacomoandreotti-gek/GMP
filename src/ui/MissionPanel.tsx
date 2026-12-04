@@ -12,14 +12,13 @@ interface Props {
   lockAll: boolean;
 }
 
-export function MissionPanel({ mission, coordFormat, onFormat, onChange, onPlaceBullseye, lockAll }: Props) {
-  const setWind = (i: number, patch: Partial<WindLayer>) =>
-    onChange({ wind: mission.wind.map((w, k) => (k === i ? { ...w, ...patch } : w)) });
-  const numField = (v: number, f: (n: number) => void, min?: number, max?: number, step = 1) => (
-    <input type="number" value={v} min={min} max={max} step={step} style={{ width: 70 }}
-      onChange={(e) => { const n = e.target.valueAsNumber; if (Number.isFinite(n)) f(n); }} />
-  );
-  const be = mission.bullseye;
+const numField = (v: number, f: (n: number) => void, min?: number, max?: number, step = 1) => (
+  <input type="number" value={v} min={min} max={max} step={step} style={{ width: 70 }}
+    onChange={(e) => { const n = e.target.valueAsNumber; if (Number.isFinite(n)) f(n); }} />
+);
+
+/** Dati generali della missione (restano nel pannello sinistro, accanto ai voli). */
+export function MissionPanel({ mission, coordFormat, onFormat, onChange }: Pick<Props, "mission" | "coordFormat" | "onFormat" | "onChange">) {
   return (
     <div className="panel">
       <h3>Missione</h3>
@@ -35,8 +34,15 @@ export function MissionPanel({ mission, coordFormat, onFormat, onChange, onPlace
             onChange={(e) => { const v = e.target.valueAsNumber; if (Number.isFinite(v)) onChange({ magVarDeg: v }); }} />
         </label>
       </div>
+    </div>
+  );
+}
 
-      <h4>Bullseye</h4>
+export function BullseyePanel({ mission, coordFormat, onChange, onPlaceBullseye, lockAll }: Pick<Props, "mission" | "coordFormat" | "onChange" | "onPlaceBullseye" | "lockAll">) {
+  const be = mission.bullseye;
+  return (
+    <div className="panel">
+      <h3>Bullseye</h3>
       {be ? (
         <div className="radiorow">
           <LockButton locked={be.locked} forced={lockAll} onToggle={() => onChange({ bullseye: { ...be, locked: !be.locked } })} />
@@ -46,8 +52,16 @@ export function MissionPanel({ mission, coordFormat, onFormat, onChange, onPlace
         </div>
       ) : <div className="hint">Nessun bullseye. Le posizioni sono mostrate come rotta/distanza da esso.</div>}
       <button onClick={onPlaceBullseye}>{be ? "Riposiziona sulla mappa" : "Posiziona sulla mappa"}</button>
+    </div>
+  );
+}
 
-      <h4>Vento (direzione DA cui soffia)</h4>
+export function WindPanel({ mission, onChange }: Pick<Props, "mission" | "onChange">) {
+  const setWind = (i: number, patch: Partial<WindLayer>) =>
+    onChange({ wind: mission.wind.map((w, k) => (k === i ? { ...w, ...patch } : w)) });
+  return (
+    <div className="panel">
+      <h3>Vento (direzione DA cui soffia)</h3>
       <table className="grid small">
         <thead><tr><th>Quota ft</th><th>Dir °</th><th>Vel kt</th><th></th></tr></thead>
         <tbody>

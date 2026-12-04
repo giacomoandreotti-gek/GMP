@@ -1,5 +1,5 @@
 import type { Flight, FuelPlan } from "../core/types";
-import { fmtClock, syncReport, type FlightTimes } from "../core/timing";
+import { STARTUP_BEFORE_TAKEOFF_MIN, TAXI_BEFORE_TAKEOFF_MIN, fmtClock, syncReport, type FlightTimes } from "../core/timing";
 import { fmtTime } from "./format";
 
 export interface TimedFlight { flight: Flight; plan: FuelPlan; times: FlightTimes }
@@ -41,16 +41,18 @@ export function TimingPanel({ rows, activeId }: { rows: TimedFlight[]; activeId:
         <h4>Sincronizzazione dei TOT</h4>
         {sync.length === 0 ? <div className="empty">Nessun volo ha un TOT definito.</div> : (
           <table className="grid">
-            <thead><tr><th>Volo</th><th>TOT</th><th>Offset dal primo</th><th>Decollo</th></tr></thead>
+            <thead><tr><th>Volo</th><th title={`Decollo −${STARTUP_BEFORE_TAKEOFF_MIN} min`}>Startup</th><th title={`Decollo −${TAXI_BEFORE_TAKEOFF_MIN} min`}>Taxi</th><th>Decollo</th><th>TOT</th><th>Offset dal primo</th></tr></thead>
             <tbody>
               {sync.map((s) => {
                 const r = rows.find((x) => x.flight.id === s.flightId)!;
                 return (
                   <tr key={s.flightId}>
                     <td><span className="swatch" style={{ background: r.flight.color }} />{s.callsign}</td>
+                    <td className="mono">{fmtClock(r.times.takeoffMin - STARTUP_BEFORE_TAKEOFF_MIN)}</td>
+                    <td className="mono">{fmtClock(r.times.takeoffMin - TAXI_BEFORE_TAKEOFF_MIN)}</td>
+                    <td className="mono">{fmtClock(r.times.takeoffMin)}</td>
                     <td className="mono">{fmtClock(s.totClockMin)}</td>
                     <td className="mono">{s.offsetMin === 0 ? "—" : `${s.offsetMin > 0 ? "+" : ""}${s.offsetMin.toFixed(1)} min`}</td>
-                    <td className="mono">{fmtClock(r.times.takeoffMin)}</td>
                   </tr>
                 );
               })}

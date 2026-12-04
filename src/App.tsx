@@ -28,10 +28,11 @@ import { airportsGeoJson, navaidsGeoJson, type AeroDb, type Airport } from "./ae
 import { downloadOurAirports, loadCached, loadFromFolder } from "./aero/load";
 import { ExportMenu } from "./ui/ExportMenu";
 import { runExport, type ExportKind } from "./exporter";
+import { Dock, Flyout, type DockId } from "./ui/Dock";
 import { SourcesPanel, type SourceStatus } from "./ui/SourcesPanel";
 import { WaypointTable, bullseyeText } from "./ui/WaypointTable";
 import { FuelPanel } from "./ui/FuelPanel";
-import { MissionPanel } from "./ui/MissionPanel";
+import { BullseyePanel, MissionPanel, WindPanel } from "./ui/MissionPanel";
 import { FlightPanel } from "./ui/FlightPanel";
 import { TimingPanel } from "./ui/TimingPanel";
 import { PointsPanel } from "./ui/PointsPanel";
@@ -341,6 +342,12 @@ export default function App() {
     } catch (e) { setFileMsg(`Importazione non riuscita: ${(e as Error).message}`); setMizPending(null); }
   };
   // --- LOS delle minacce sul terreno, cupole e cilindri 3D ---
+  const [dock, setDock] = useState<DockId | null>(null);
+  const toggleDock = (id: DockId) => setDock((d) => (d === id ? null : id));
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) setDock(null); };
+    window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
+  }, []);
   const [losOn, setLosOn] = useState<Record<string, boolean>>({});
   const [losModels, setLosModels] = useState<Record<string, { key: string; model: LosModel }>>({});
   const [losBusy, setLosBusy] = useState<string | null>(null);
@@ -465,6 +472,9 @@ export default function App() {
   };
   const warnCount = views.reduce((n, v) => n + v.plan.warnings.length, 0);
 
+  const sourcesProps = { terrain, hgtInfo, terrMsg, onTerrain: patchTerrain, onPickHgt, onClearHgt, sources, status, message: srcMsg,
+    onAddOnline, onAddOffline, onRemove: onRemoveSource, onMove: (id: string, d: -1 | 1) => setSources((l) => moveSource(l, id, d)),
+    onPatch: (id: string, p: Partial<MapSource>) => setSources((l) => updateSource(l, id, p)), onFit: onFitSource };
   return (
     <div className="app" style={{ "--aside-w": `${prefs.asideW}px`, "--bottom-h": `${prefs.bottomH}px` } as React.CSSProperties}>
       <header>
@@ -508,26 +518,14 @@ export default function App() {
       <aside>
         <FlightPanel flights={mission.flights} activeId={active.id} unit={unit} onSelect={(id) => { setActiveId(id); setSelectedId(null); }}
           onAdd={addFlight} onDuplicate={duplicateFlight} onRemove={removeFlight} onChange={onFlightChange} />
-        <MissionPanel mission={mission} coordFormat={coordFormat} onFormat={(f) => setPrefs((p) => ({ ...p, coordFormat: f }))}
-          onChange={patchMission} onPlaceBullseye={() => chooseTool("bullseye")} lockAll={lockAll} />
-        <WeatherPanel weather={mission.weather} onChange={(w) => patchMission({ weather: w })}
-          anchor={weatherAnchor} onReal={(r) => { patchMission({ weather: r.weather, wind: r.wind }); setInfoMsg(`Meteo reale applicato: ${r.note}. Vento a ${r.wind.length} livelli.`); }} />
-        <AeroPanel db={aero} busy={aeroBusy} error={aeroErr} selected={airport} isTauri={isTauri}
-          onDownload={() => runAero(() => { setAeroBusy("Scarico…"); return downloadOurAirports((m) => setAeroBusy(m)); })}
-          onFolder={() => runAero(loadFromFolder)} onSelect={selectAirport} onUseAs={useAirport} onClear={() => { setAero(null); setAirport(null); }} show={aeroShow} onShow={setAeroShow} />
-        <PointDbPanel layers={dbLayers} selected={dbSel} onAdd={dbAdd} onPatch={dbPatch} onRemove={dbRemove} onSelect={setDbSel}
-          onFit={(id) => { const l = dbLayers.find((x) => x.id === id); if (l) fitTo(bboxOf(l)); }} onUse={dbUse} />
-        <SourcesPanel terrain={terrain} hgtInfo={hgtInfo} terrMsg={terrMsg} onTerrain={patchTerrain} onPickHgt={onPickHgt} onClearHgt={onClearHgt} sources={sources} status={status} message={srcMsg}
-          onAddOnline={onAddOnline} onAddOffline={onAddOffline} onRemove={onRemoveSource}
-          onMove={(id, d) => setSources((l) => moveSource(l, id, d))}
-          onPatch={(id, p) => setSources((l) => updateSource(l, id, p))} onFit={onFitSource} />
+        <MissionPanel mission={mission} coordFormat={coordFormat} onFormat={(f) => setPrefs((p) => ({ ...p, coordFormat: f }))} onChange={patchMission} />
       </aside>
 
       <div className="vsplit" onPointerDown={startDrag("v")} title="Trascina per allargare o restringere il pannello" />
 
       <main>
-        <MapView losAreas={losAreas} volumes={volumes} airports={aeroGeo} navaids={navGeo} aeroShow={aeroShow} userPoints={dbGeo} userPointSel={dbSelPos} onSelectUserPoint={(layer, idx) => setDbSel({ layer, idx })} airportSel={airport ? { lat: airport.lat, lon: airport.lon } : null}
-          onSelectAirport={(id) => setAirport(aero?.airports.find((a) => a.id === id) ?? null)} terrain={effTerrain} sources={readySources} flights={views} activeId={active.id} threats={mission.threats} zones={mission.zones}
+        <MapView losAreas={losAreas} volumes={volumes} airports={aeroGeo} navaids={navGeo} aeroShow={aeroShow} userPoints={dbGeo} userPointSel={dbSelPos} onSelectUserPoint={(layer, idx) => { setDbSel({ layer, idx }); setDock("pointdb"); }} airportSel={airport ? { lat: airport.lat, lon: airport.lon } : null}
+          onSelectAirport={(id) => { setAirport(aero?.airports.find((a) => a.id === id) ?? null); if (id !== null) setDock("aero"); }} terrain={effTerrain} sources={readySources} flights={views} activeId={active.id} threats={mission.threats} zones={mission.zones}
           points={mission.points} selectedPointId={selectedPointId} onMovePoint={(id, la, lo) => changePoint(id, { lat: la, lon: lo })} onSelectPoint={(id) => { setSelectedPointId(id); setTab("pts"); }}
           bullseye={mission.bullseye} unit={unit} magVarDeg={mission.magVarDeg} selectedId={selectedId} selectedZoneId={selectedZoneId} lockAll={lockAll} tool={tool}
           zoneDraft={zoneDraft} measure={measure} fitBounds={fit} onClick={onMapClick}
@@ -536,7 +534,26 @@ export default function App() {
           onSelectWp={setSelectedId} onSelectZone={setSelectedZoneId} onMoveZoneVertex={moveZoneVertex} onMoveZone={moveZone}
           onInsertZoneVertex={insertZoneVertex} onRemoveZoneVertex={removeZoneVertex} onCursor={(la, lo) => setCursor([la, lo])} />
         <div className="cursor">{curLabel}</div>
+        {dock && (
+          <Flyout id={dock} onClose={() => setDock(null)}>
+            {dock === "bullseye" && <BullseyePanel mission={mission} coordFormat={coordFormat} onChange={patchMission} lockAll={lockAll}
+              onPlaceBullseye={() => { chooseTool("bullseye"); setDock(null); }} />}
+            {dock === "weather" && (<>
+              <WeatherPanel weather={mission.weather} onChange={(w) => patchMission({ weather: w })}
+                anchor={weatherAnchor} onReal={(r) => { patchMission({ weather: r.weather, wind: r.wind }); setInfoMsg(`Meteo reale applicato: ${r.note}. Vento a ${r.wind.length} livelli.`); }} />
+              <WindPanel mission={mission} onChange={patchMission} />
+            </>)}
+            {dock === "aero" && <AeroPanel db={aero} busy={aeroBusy} error={aeroErr} selected={airport} isTauri={isTauri}
+              onDownload={() => runAero(() => { setAeroBusy("Scarico…"); return downloadOurAirports((m) => setAeroBusy(m)); })}
+              onFolder={() => runAero(loadFromFolder)} onSelect={selectAirport} onUseAs={useAirport} onClear={() => { setAero(null); setAirport(null); }} show={aeroShow} onShow={setAeroShow} />}
+            {dock === "maps" && <SourcesPanel section="maps" {...sourcesProps} />}
+            {dock === "terrain" && <SourcesPanel section="terrain" {...sourcesProps} />}
+            {dock === "pointdb" && <PointDbPanel layers={dbLayers} selected={dbSel} onAdd={dbAdd} onPatch={dbPatch} onRemove={dbRemove} onSelect={setDbSel}
+              onFit={(id) => { const l = dbLayers.find((x) => x.id === id); if (l) fitTo(bboxOf(l)); }} onUse={dbUse} />}
+          </Flyout>
+        )}
       </main>
+      <Dock open={dock} onToggle={toggleDock} />
 
       <div className="hsplit" onPointerDown={startDrag("h")} title="Trascina per ridimensionare la tabella in basso" />
 

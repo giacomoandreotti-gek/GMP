@@ -6,6 +6,8 @@ import type { TerrainMode, TerrainPrefs } from "../map/terrain";
 export type SourceStatus = "loading" | "ready" | { error: string };
 
 interface Props {
+  /** quale parte mostrare: le mappe o il terreno 3D (finestre separate nel dock) */
+  section: "maps" | "terrain";
   terrain: TerrainPrefs;
   hgtInfo: HgtInfo | null;
   terrMsg: string | null;
@@ -30,6 +32,7 @@ export function SourcesPanel(p: Props) {
 
   return (
     <div className="panel">
+      {p.section === "maps" && (<>
       <h3>Mappe</h3>
       <p className="hint">Sorgenti online: {countOnline(p.sources)}/{MAX_ONLINE_SOURCES}. Le offline non hanno limite. In cima = sopra.</p>
 
@@ -86,6 +89,8 @@ export function SourcesPanel(p: Props) {
       </div>
       {!isTauri && <div className="hint">I file offline sono disponibili solo nell'applicazione installata.</div>}
 
+      </>)}
+      {p.section === "terrain" && (<>
       <h3>Terreno 3D</h3>
       <div className="row">
         <label><input type="checkbox" checked={p.terrain.view3d} disabled={p.terrain.mode === "off"}
@@ -109,6 +114,7 @@ export function SourcesPanel(p: Props) {
       {p.hgtInfo && <div className="hint">HGT: {p.hgtInfo.files} file, copertura {p.hgtInfo.bounds[1]}…{p.hgtInfo.bounds[3]}°N, {p.hgtInfo.bounds[0]}…{p.hgtInfo.bounds[2]}°E ({p.hgtInfo.sizes.map((n) => (n === 3601 ? "1″" : "3″")).join("/")}).</div>}
       {p.terrMsg && <div className="err">{p.terrMsg}</div>}
       <div className="hint">Il DEM online non conta nel limite delle {MAX_ONLINE_SOURCES} sorgenti mappa. Tasto destro + trascina sulla mappa per inclinare e ruotare.</div>
+      </>)}
     </div>
   );
 }

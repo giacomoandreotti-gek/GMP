@@ -66,3 +66,7 @@ export function syncReport(rows: { flight: Flight; times: FlightTimes }[]): Sync
     return { flightId: r.flight.id, callsign: r.flight.callsign, totClockMin: wrap(r.times.totClockMin as number), offsetMin: off };
   });
 }
+
+/** Minuti prima del decollo: rullaggio (taxi) e avviamento motori (startup). */
+export const TAXI_BEFORE_TAKEOFF_MIN = 10;
+export const STARTUP_BEFORE_TAKEOFF_MIN = 30;
