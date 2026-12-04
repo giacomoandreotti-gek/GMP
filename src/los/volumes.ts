@@ -43,7 +43,7 @@ export function domeCellFeatures(t: Threat, m: LosModel, exag: number): GeoJSON.
 
 /** Cilindro (prisma) delle ROZ fino alla quota massima, indipendente dal calcolo LOS. `ground` = quota del suolo sotto il centro (m). */
 export function rozFeature(z: Zone, groundM: number, exag: number): GeoJSON.Feature | null {
-  if (z.kind !== "roz" || z.points.length < 3) return null;
+  if (z.kind !== "roz" || z.open || z.points.length < 3) return null;
   const top = ((z.maxAltFt ?? 10000) * FT - groundM) * exag;
   return { type: "Feature", properties: { id: z.id, color: ZONE_KINDS.find((k) => k.id === "roz")!.color, b: 0, h: Math.max(10, top) },
     geometry: { type: "Polygon", coordinates: [[...z.points, z.points[0]].map(([la, lo]) => [lo, la])] } };

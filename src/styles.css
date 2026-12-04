@@ -182,3 +182,16 @@ tr.selrow { background: #243038; }
 
 .ldock { grid-area: ldock; border-left: 0; border-right: 1px solid var(--line); }
 [hidden] { display: none !important; }
+.dockline { height: 1px; background: var(--line); margin: 6px 6px; }
+.nw { white-space: nowrap; } .altref { width: 58px; margin-left: 3px; } .applyall { padding: 1px 5px; margin-left: 3px; }
+.wp-mid { width: 16px; height: 16px; opacity: .5; font-size: 12px; } .wp-mid:hover { opacity: 1; }
+.draw-text { cursor: grab; pointer-events: auto; white-space: nowrap; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 2px #000; font-weight: 700; }
+.wp-mid { line-height: 13px; }
+.drawtools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; }
+.drawtools button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; }
+.di { font-size: 17px; line-height: 1; display: inline-block; min-width: 18px; text-align: center; }
+.swatches { display: flex; gap: 5px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+.sw { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid #0008; } .sw.on { outline: 2px solid var(--accent); }
+.swatches input[type=color] { width: 28px; height: 24px; padding: 0; border: 0; background: none; }
+.drawlist { list-style: none; margin: 0; padding: 0; } .drawlist li { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.drawlist input[type=color] { width: 26px; height: 22px; padding: 0; border: 0; background: none; } .drawlist .dtext { flex: 1; min-width: 0; }

@@ -19,6 +19,7 @@ GMP è sviluppato da zero (non deriva da CombatFlite).
 - **Aggiorna copia .miz**: scrive in una COPIA del .miz le rotte modificate, il carburante e il meteo; l'originale non viene mai toccato. Decollo e atterraggio su aeroporto restano quelli originali.
 - **Meteo** manuale o da DCS: QNH, temperatura, visibilità, nubi, precipitazioni, nebbia, polvere, turbolenza (il vento è nella sezione Missione).
 - **Meteo reale** (Open-Meteo): QNH, temperatura, nubi, visibilità e vento a 11 livelli per posizione, giorno e ora di decollo.
+- **Quota AGL e valori per tutti**: ogni waypoint ha il riferimento della quota MSL/AGL; il pulsante ⇊ accanto copia il riferimento su tutti i waypoint del volo, e lo stesso vale per la velocità (KIAS). Per i calcoli le quote AGL diventano MSL sommando il suolo letto dal DEM (online o HGT; senza dati il suolo vale 0 m). Con i .miz di DCS l'AGL corrisponde alla quota «RADIO» (importata ed esportata).
 - **Interfaccia**: l'icona «Voli» a sinistra apre/chiude il pannello dei voli per avere la mappa a tutto schermo (lo stato viene ricordato). Sulla mappa l'IP è un quadrato e il bersaglio un triangolo. Minacce e zone hanno un cursore di opacità (zone nuove al 50%, minacce al 25%).
 - **Interfaccia (dock)**: a sinistra restano i voli e i dati della missione; a destra una colonna di icone (stile Photoshop) apre le finestre Punti, Minacce e zone, Bullseye, Meteo (con il vento), Aeroporti e radioaiuti, Mappe, Terreno 3D e Punti GPX/KML. Clic sull'icona per aprire/chiudere (anche Esc). Cliccando un aeroporto o un punto sulla mappa si apre la finestra relativa.
 - **LOS delle minacce sul terreno**: nel tab «Minacce e zone», il pulsante **⛰ LOS** di ogni minaccia calcola il raggio reale (360 azimut, curvatura terrestre 4/3) con le quote del terreno (DEM online o file HGT) e sulla mappa il cerchio diventa un'area spezzettata dai rilievi; si ricalcola da sé se sposti la minaccia o cambi raggio/quota. Un secondo clic riporta il cerchio completo. «LOS ft AGL» = quota del bersaglio sopra il suolo (default 1.000 ft). Ombre d'ombra: un bersaglio molto alto può riapparire dietro una cresta.
@@ -28,6 +29,12 @@ GMP è sviluppato da zero (non deriva da CombatFlite).
 - **Punti catalogati**: navigazione, target, intelligence, rifornimento, base, pericolo e altro. Ognuno ha simbolo e colore propri (il colore si può cambiare per singolo punto), nome, note, blocco e posizione rispetto al bullseye; compaiono in GPX, KML e in una pagina della kneeboard.
 - Missioni in file `.gmp` (JSON). I file della versione 0.1 si aprono e vengono convertiti.
 - Profilo velivolo: **F-16C con dati STIMATI** (le tabelle reali si caricheranno da file in una fase successiva).
+
+## Disegno, zone aperte, waypoint intermedi
+- **＋ Waypoint** sta sotto «Voli»; sulla mappa un **+** tra due waypoint ne inserisce uno nuovo in mezzo.
+- Nessuna differenza grafica tra elementi bloccati e non (niente lucchetti sulla mappa).
+- **＋ Zona**: «Chiudi zona» per un poligono, «Termina come linea» per una linea aperta (es. FLOT).
+- Dock destro **Disegno**: frecce, linee, cerchi, rettangoli e testi con colore/spessore; elenco con modifica ed eliminazione.
 
 ## Sviluppo
 Servono Node 20+ e Rust stabile. Su Windows anche "Microsoft C++ Build Tools" e WebView2 (già presente in Win 10/11).

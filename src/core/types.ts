@@ -17,7 +17,9 @@ export interface Waypoint {
   kind: WpKind;
   lat: number; // gradi decimali, WGS84
   lon: number;
-  altFt: number; // quota in piedi (MSL)
+  altFt: number; // quota in piedi: MSL, oppure sopra il suolo se altRef = "agl"
+  /** Riferimento della quota: "msl" (default) o "agl" (sopra il suolo). */
+  altRef?: "msl" | "agl";
   /** Velocità indicata (KIAS) da tenere per RAGGIUNGERE questo waypoint. Ignorata per il primo. */
   kias: number;
   /** Minuti di attesa/combattimento su questo waypoint. */
@@ -77,17 +79,28 @@ export const THREAT_KINDS: { id: ThreatKind; label: string; color: string }[] = 
 /** opacity = trasparenza del riempimento sulla mappa (0.05–1); default minacce 0.25, zone 0.5. */
 export interface Threat { id: string; name: string; kind: ThreatKind; lat: number; lon: number; rangeNm: number; locked: boolean; losAglFt?: number; ceilingFt?: number; opacity?: number }
 
-export type ZoneKind = "restricted" | "ops" | "danger" | "roz" | "other";
+export type ZoneKind = "restricted" | "ops" | "danger" | "roz" | "flot" | "other";
 export const ZONE_KINDS: { id: ZoneKind; label: string; color: string }[] = [
   { id: "restricted", label: "Vietata", color: "#ff4d4d" },
   { id: "ops", label: "Operazioni", color: "#4cc3ff" },
   { id: "danger", label: "Pericolosa", color: "#ffb020" },
   { id: "roz", label: "ROZ (JTAC)", color: "#3ddc84" },
+  { id: "flot", label: "FLOT / linea", color: "#4cc3ff" },
   { id: "other", label: "Altro", color: "#9aa8b8" },
 ];
 /** points: coppie [lat, lon]. */
 /** maxAltFt = altezza massima (ft MSL) del cilindro 3D; usata per le ROZ. */
-export interface Zone { id: string; name: string; kind: ZoneKind; points: [number, number][]; locked: boolean; maxAltFt?: number; opacity?: number }
+export interface Zone { id: string; name: string; kind: ZoneKind; points: [number, number][]; locked: boolean; maxAltFt?: number; opacity?: number;
+  /** true = linea aperta (es. FLOT) invece di un poligono chiuso. */
+  open?: boolean }
+
+/** Disegni liberi sulla mappa: frecce, linee, cerchi, rettangoli e testi. points = [lat, lon]:
+ * freccia = inizio/fine, linea = vertici, cerchio = centro + punto sul bordo, rettangolo = due angoli, testo = posizione. */
+export type DrawKind = "arrow" | "line" | "circle" | "rect" | "text";
+export const DRAW_KINDS: { id: DrawKind; label: string }[] = [
+  { id: "arrow", label: "Freccia" }, { id: "line", label: "Linea" }, { id: "circle", label: "Cerchio" }, { id: "rect", label: "Rettangolo" }, { id: "text", label: "Testo" },
+];
+export interface Drawing { id: string; kind: DrawKind; points: [number, number][]; text?: string; color: string; width: number; size?: number }
 
 /** Punti catalogati sulla mappa: navigazione, bersagli, intelligence... Ogni categoria ha simbolo e colore proprio. */
 export type PointKind = "nav" | "target" | "intel" | "tanker" | "base" | "hazard" | "other";
@@ -153,6 +166,8 @@ export interface Mission {
   threats: Threat[];
   zones: Zone[];
   points: MapPoint[];
+  /** Disegni liberi (frecce, testi...). Assente nei file vecchi. */
+  drawings?: Drawing[];
   weather?: Weather;
   dcs?: DcsLink;
 }

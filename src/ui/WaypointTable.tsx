@@ -16,6 +16,8 @@ interface Props {
   onChange: (id: string, patch: Partial<Waypoint>) => void;
   onMove: (id: string, d: -1 | 1) => void;
   onRemove: (id: string) => void;
+  /** Copia una proprietà (riferimento quota o velocità) su tutti i waypoint del volo. */
+  onApplyAll: (patch: Partial<Waypoint>) => void;
 }
 
 export function bullseyeText(be: Bullseye | null, lat: number, lon: number, magVar: number): string {
@@ -24,7 +26,7 @@ export function bullseyeText(be: Bullseye | null, lat: number, lon: number, magV
   return `${String(Math.round(toMagnetic(r.brgDeg, magVar)) % 360).padStart(3, "0")}/${Math.round(r.distNm)}`;
 }
 
-export function WaypointTable({ waypoints, selectedId, coordFormat, bullseye, magVarDeg, lockAll, onSelect, onChange, onMove, onRemove }: Props) {
+export function WaypointTable({ waypoints, selectedId, coordFormat, bullseye, magVarDeg, lockAll, onSelect, onChange, onMove, onRemove, onApplyAll }: Props) {
   if (waypoints.length === 0) {
     return <div className="empty">Nessun waypoint per questo volo. Premi <b>＋ Waypoint</b> nella barra e fai clic sulla mappa (il primo è il decollo).</div>;
   }
@@ -43,8 +45,20 @@ export function WaypointTable({ waypoints, selectedId, coordFormat, bullseye, ma
               </select>
             </td>
             <td><CoordInput lat={w.lat} lon={w.lon} format={coordFormat} width={coordFormat === "mgrs" ? 170 : 215} disabled={lockAll || w.locked} onChange={(la, lo) => onChange(w.id, { lat: la, lon: lo })} /></td>
-            <td><Num step={500} min={0} max={60000} value={w.altFt} onChange={(v) => onChange(w.id, { altFt: v })} /></td>
-            <td><Num w={60} step={10} min={80} max={700} value={w.kias} onChange={(v) => onChange(w.id, { kias: v })} /></td>
+            <td className="nw">
+              <Num step={500} min={0} max={60000} value={w.altFt} onChange={(v) => onChange(w.id, { altFt: v })} />
+              <select className="altref" value={w.altRef ?? "msl"} title="Riferimento della quota: livello del mare (MSL) o sopra il suolo (AGL)"
+                onClick={(e) => e.stopPropagation()} onChange={(e) => onChange(w.id, { altRef: e.target.value === "agl" ? "agl" : undefined })}>
+                <option value="msl">MSL</option><option value="agl">AGL</option>
+              </select>
+              <button className="applyall" title={`Imposta ${w.altRef === "agl" ? "AGL" : "MSL"} su tutti i waypoint`}
+                onClick={(e) => { e.stopPropagation(); onApplyAll({ altRef: w.altRef === "agl" ? "agl" : undefined }); }}>⇊</button>
+            </td>
+            <td className="nw">
+              <Num w={60} step={10} min={80} max={700} value={w.kias} onChange={(v) => onChange(w.id, { kias: v })} />
+              <button className="applyall" title={`Imposta ${w.kias} KIAS su tutti i waypoint`}
+                onClick={(e) => { e.stopPropagation(); onApplyAll({ kias: w.kias }); }}>⇊</button>
+            </td>
             <td><Num w={60} step={1} min={0} max={600} value={w.holdMin} onChange={(v) => onChange(w.id, { holdMin: v })} /></td>
             <td className="mono">{bullseyeText(bullseye, w.lat, w.lon, magVarDeg)}</td>
             <td className="acts">

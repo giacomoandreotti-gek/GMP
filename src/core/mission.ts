@@ -1,4 +1,5 @@
-import { DEFAULT_ZONE_OPACITY } from "./types";
+import { DEFAULT_ZONE_OPACITY, DRAW_KINDS } from "./types";
+import type { Drawing } from "./types";
 import type { Bullseye, DcsLink, Flight, MapPoint, Mission, PointKind, Radio, Threat, ThreatKind, Waypoint, Weather, WpKind, Zone, ZoneKind } from "./types";
 import { DEFAULT_AIRCRAFT_ID, getAircraft } from "./aircraft";
 import { POINT_KINDS, THREAT_KINDS, WP_KINDS, ZONE_KINDS } from "./types";
@@ -33,6 +34,18 @@ export function newFlight(index: number, aircraftId = DEFAULT_AIRCRAFT_ID): Flig
   };
 }
 
+const DRAW_COLOR = /^#[0-9a-fA-F]{6}$/;
+export function parseDrawings(raw: any): Drawing[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map((d: any): Drawing | null => {
+    const kind = DRAW_KINDS.find((k) => k.id === d?.kind)?.id;
+    const pts = (Array.isArray(d?.points) ? d.points : []).filter((p: any) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).map((p: any) => [p[0], p[1]] as [number, number]);
+    if (!kind || pts.length < (kind === "text" ? 1 : 2)) return null;
+    return { id: str(d?.id, newId("dr")), kind, points: kind === "text" ? pts.slice(0, 1) : pts, color: DRAW_COLOR.test(d?.color) ? d.color.toLowerCase() : "#ffffff",
+      width: Math.max(1, Math.min(10, num(d?.width, 3))), ...(kind === "text" ? { text: str(d?.text, "TESTO"), size: Math.max(8, Math.min(48, num(d?.size, 16))) } : {}) };
+  }).filter((d): d is Drawing => d !== null);
+}
+
 export function newMission(): Mission {
   return {
     version: 2,
@@ -44,6 +57,7 @@ export function newMission(): Mission {
     threats: [],
     zones: [],
     points: [],
+    drawings: [],
   };
 }
 
@@ -71,8 +85,8 @@ export function newPoint(lat: number, lon: number, n: number, kind: PointKind = 
   return { id: newId("pt"), name: `${label.split(" ")[0].slice(0, 4).toUpperCase()}${n}`, kind, lat, lon, notes: "", locked: false };
 }
 
-export function newZone(points: [number, number][], n: number, kind: ZoneKind = "restricted"): Zone {
-  return { id: newId("zn"), name: `ZONE${n}`, kind, points, locked: false, opacity: DEFAULT_ZONE_OPACITY, ...(kind === "roz" ? { maxAltFt: 10000 } : {}) };
+export function newZone(points: [number, number][], n: number, kind: ZoneKind = "restricted", open = false): Zone {
+  return { id: newId("zn"), name: open ? `LINEA${n}` : `ZONE${n}`, kind, points, locked: false, opacity: DEFAULT_ZONE_OPACITY, ...(open ? { open: true } : {}), ...(kind === "roz" ? { maxAltFt: 10000 } : {}) };
 }
 
 export function defaultWeather(): Weather {
@@ -115,6 +129,7 @@ function parseWaypoint(w: any, i: number, total: number): Waypoint {
     lat: num(w?.lat, 0), lon: num(w?.lon, 0),
     altFt: num(w?.altFt, 0), kias: num(w?.kias, 350), holdMin: num(w?.holdMin, 0),
     locked: w?.locked === true,
+    ...(w?.altRef === "agl" ? { altRef: "agl" as const } : {}),
     ...(Number.isInteger(w?.dcsIdx) ? { dcsIdx: w.dcsIdx } : {}),
   };
 }
@@ -182,9 +197,11 @@ export function parseMission(json: string): Mission {
       id: str(z?.id, newId("zn")), name: str(z?.name, `ZONE${i + 1}`), kind: oneOf(z?.kind, ZONE_KINDS, "restricted"),
       points: (Array.isArray(z?.points) ? z.points : []).filter((p: any) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).map((p: any) => [p[0], p[1]] as [number, number]),
       locked: z?.locked === true,
+      ...(z?.open === true ? { open: true } : {}),
       opacity: Number.isFinite(z?.opacity) ? Math.max(0.05, Math.min(1, z.opacity)) : DEFAULT_ZONE_OPACITY,
       ...(Number.isFinite(z?.maxAltFt) && z.maxAltFt > 0 ? { maxAltFt: Math.min(90000, z.maxAltFt) } : {}),
-    })).filter((z: Zone) => z.points.length >= 3),
+    })).filter((z: Zone) => z.points.length >= (z.open ? 2 : 3)),
+    drawings: parseDrawings(raw.drawings),
     points: (Array.isArray(raw.points) ? raw.points : []).filter((t: any) => Number.isFinite(t?.lat) && Number.isFinite(t?.lon)).map((t: any, i: number): MapPoint => ({
       id: str(t?.id, newId("pt")), name: str(t?.name, `PT${i + 1}`), kind: oneOf(t?.kind, POINT_KINDS, "other"), lat: t.lat, lon: t.lon,
       notes: str(t?.notes, ""), locked: t?.locked === true,

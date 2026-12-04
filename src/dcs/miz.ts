@@ -197,6 +197,7 @@ function flightFromGroup(miz: MizFile, g: LuaTable, side: Side, index: number): 
       kind, lat: ll.lat, lon: ll.lon, altFt,
       kias: Math.max(80, Math.min(700, Math.round(tasToKias(numOf(pt.speed) * KT_PER_MS, altFt)))),
       holdMin: 0, locked: false, dcsIdx: i,
+      ...(strOf(pt.alt_type) === "RADIO" ? { altRef: "agl" as const } : {}),
     };
   });
   const used = new Map<string, number>();
@@ -323,6 +324,7 @@ export function exportToMiz(miz: MizFile, m: Mission): Uint8Array {
         if (i === 0 && src) firstShift = { dx: xy.x - numOf(src.x), dy: xy.y - numOf(src.y) };
         pt.x = Math.round(xy.x * 1000) / 1000; pt.y = Math.round(xy.y * 1000) / 1000;
         pt.alt = Math.round(w.altFt / FT_PER_M * 100) / 100;
+        pt.alt_type = toBytes(w.altRef === "agl" ? "RADIO" : "BARO"); // DCS: RADIO = sopra il suolo
         if (i > 0 || !src) { pt.speed = Math.round(kiasToTas(w.kias, w.altFt) / KT_PER_MS * 1000) / 1000; pt.speed_locked = true; }
         if (w.name && !/^(WP|DEP|LND)/.test(w.name)) pt.name = toBytes(w.name);
       }

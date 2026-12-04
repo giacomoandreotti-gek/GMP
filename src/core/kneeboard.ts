@@ -87,7 +87,7 @@ export function buildPages(inp: KneeboardInput): Page[] {
     const be = m.bullseye ? fromReference(m.bullseye.lat, m.bullseye.lon, w.lat, w.lon) : null;
     return { tone: pf?.status, cells: [
       String(i + 1), `${w.name} (${kind})`, formatCoord(w.lat, w.lon, coordFormat),
-      String(w.altFt), i === 0 ? "—" : String(w.kias),
+      `${w.altFt}${w.altRef === "agl" ? " AGL" : ""}`, i === 0 ? "—" : String(w.kias),
       l ? brg(toMagnetic(l.courseTrue, m.magVarDeg)) : "—", l ? String(Math.round(l.distNm)) : "—",
       clock !== undefined ? fmtClock(clock) : "—", pf ? (pf.status === "empty" ? "VUOTO" : fuel(pf.fuelRemainingLb, u)) : "—",
       be ? `${brg(toMagnetic(be.brgDeg, m.magVarDeg))}/${Math.round(be.distNm)}` : "—",

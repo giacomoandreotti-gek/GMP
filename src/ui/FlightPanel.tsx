@@ -7,13 +7,16 @@ interface Props {
   activeId: string;
   unit: FuelUnit;
   onSelect: (id: string) => void;
+  /** strumento «aggiungi waypoint sulla mappa» */
+  wpTool: boolean;
+  onWpTool: () => void;
   onAdd: () => void;
   onDuplicate: () => void;
   onRemove: () => void;
   onChange: (patch: Partial<Flight>) => void;
 }
 
-export function FlightPanel({ flights, activeId, unit, onSelect, onAdd, onDuplicate, onRemove, onChange }: Props) {
+export function FlightPanel({ flights, activeId, unit, onSelect, wpTool, onWpTool, onAdd, onDuplicate, onRemove, onChange }: Props) {
   const f = flights.find((x) => x.id === activeId)!;
   const ac = AIRCRAFT[f.aircraftId];
   return (
@@ -25,6 +28,9 @@ export function FlightPanel({ flights, activeId, unit, onSelect, onAdd, onDuplic
             <span className="swatch" style={{ background: x.color }} />{x.callsign}
           </button>
         ))}
+      </div>
+      <div className="btnrow">
+        <button className={wpTool ? "active" : ""} onClick={onWpTool} title="Clic sulla mappa per aggiungere waypoint al volo attivo (Esc per uscire)">＋ Waypoint</button>
       </div>
       <div className="btnrow">
         <button onClick={onAdd}>+ Nuovo volo</button>
