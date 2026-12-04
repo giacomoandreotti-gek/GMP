@@ -63,7 +63,7 @@ export function DrawPanel(p: Props) {
             <span className="di" title={DRAW_KINDS.find((k) => k.id === d.kind)!.label}>{ICON[d.kind]}</span>
             {d.kind === "text"
               ? <input className="dtext" value={d.text ?? ""} onChange={(e) => p.onChange(d.id, { text: e.target.value })} placeholder="testo" />
-              : <span className="grow muted">{DRAW_KINDS.find((k) => k.id === d.kind)!.label}</span>}
+              : <span className="grow muted">{d.name || DRAW_KINDS.find((k) => k.id === d.kind)!.label}</span>}
             {d.kind === "text"
               ? <select value={d.size ?? 16} onChange={(e) => p.onChange(d.id, { size: Number(e.target.value) })}>{[12, 16, 22, 30, 40].map((w) => <option key={w} value={w}>{w}</option>)}</select>
               : <select value={d.width} onChange={(e) => p.onChange(d.id, { width: Number(e.target.value) })}>{[2, 3, 5, 8].map((w) => <option key={w} value={w}>{w}px</option>)}</select>}

@@ -100,7 +100,7 @@ export type DrawKind = "arrow" | "line" | "circle" | "rect" | "text";
 export const DRAW_KINDS: { id: DrawKind; label: string }[] = [
   { id: "arrow", label: "Freccia" }, { id: "line", label: "Linea" }, { id: "circle", label: "Cerchio" }, { id: "rect", label: "Rettangolo" }, { id: "text", label: "Testo" },
 ];
-export interface Drawing { id: string; kind: DrawKind; points: [number, number][]; text?: string; color: string; width: number; size?: number; locked?: boolean;
+export interface Drawing { id: string; kind: DrawKind; points: [number, number][]; text?: string; color: string; width: number; size?: number; locked?: boolean; name?: string;
   /** Stile della linea (default continua), trasparenza di linea e di riempimento (0–1), punte di freccia agli estremi (freccia: fine=true se non indicato). */
   dash?: DashStyle; opacity?: number; fillOpacity?: number; arrowStart?: boolean; arrowEnd?: boolean }
 export type DashStyle = "solid" | "dash" | "dot" | "dashdot" | "dashdotdot";

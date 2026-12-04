@@ -201,3 +201,16 @@ tr.selrow { background: #243038; }
 .stylefields .chk { display: flex; gap: 5px; align-items: center; font-size: 12px; }
 .seledit { margin-top: 10px; border-top: 1px solid #ffffff22; padding-top: 4px; }
 .thr-marker.sel .tdot, .be-marker.sel .bdot { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 50%; }
+.kindfilter { margin: 4px 0 10px; display: flex; flex-direction: column; gap: 6px; }
+.kf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .kf-lbl { color: var(--muted, #8b98a9); font-size: 12px; min-width: 70px; }
+.kf-sp { flex: 1; } .kf-sum { margin-left: auto; font-size: 12px; color: var(--muted, #8b98a9); }
+.kf-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; } .kf-chip i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.kf-chip.off { opacity: .45; text-decoration: line-through; }
+tr.grouprow td { background: #ffffff0d; color: var(--accent); font-weight: 600; padding: 4px 8px; letter-spacing: .03em; }
+tr.dim { opacity: .45; }
+.ctxmenu { position: fixed; z-index: 1000; min-width: 200px; background: #1a2230; border: 1px solid #ffffff33; border-radius: 6px; padding: 4px; box-shadow: 0 6px 24px #000a; display: flex; flex-direction: column; gap: 2px; }
+.ctxmenu .ctx-title { padding: 4px 8px 6px; font-size: 12px; color: var(--muted, #8b98a9); border-bottom: 1px solid #ffffff18; margin-bottom: 2px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctxmenu button { text-align: left; background: none; border: 0; padding: 6px 8px; border-radius: 4px; } .ctxmenu button:hover:not(:disabled) { background: #ffffff18; }
+.ctx-state { float: right; opacity: .6; font-size: 11px; } .ctx-rename { display: flex; gap: 4px; padding: 2px; } .ctx-rename input { flex: 1; min-width: 0; }
+.ctx-fields { border-top: 1px solid #ffffff18; margin-top: 2px; padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.ctx-fields label { display: flex; align-items: center; gap: 6px; } .ctx-fields input { width: 64px; margin-left: auto; text-align: right; } .ctx-fields select { margin-left: 2px; }

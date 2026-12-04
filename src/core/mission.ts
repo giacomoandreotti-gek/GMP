@@ -41,7 +41,7 @@ export function parseDrawings(raw: any): Drawing[] {
     const kind = DRAW_KINDS.find((k) => k.id === d?.kind)?.id;
     const pts = (Array.isArray(d?.points) ? d.points : []).filter((p: any) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).map((p: any) => [p[0], p[1]] as [number, number]);
     if (!kind || pts.length < (kind === "text" ? 1 : 2)) return null;
-    return { id: str(d?.id, newId("dr")), kind, ...(d?.locked === true ? { locked: true } : {}), points: kind === "text" ? pts.slice(0, 1) : pts, color: DRAW_COLOR.test(d?.color) ? d.color.toLowerCase() : "#ffffff",
+    return { id: str(d?.id, newId("dr")), kind, ...(d?.locked === true ? { locked: true } : {}), ...(typeof d?.name === "string" && d.name ? { name: d.name } : {}), points: kind === "text" ? pts.slice(0, 1) : pts, color: DRAW_COLOR.test(d?.color) ? d.color.toLowerCase() : "#ffffff",
       width: Math.max(1, Math.min(10, num(d?.width, 3))), ...(DASH_STYLES.some((s) => s.id === d?.dash) && d.dash !== "solid" ? { dash: d.dash } : {}),
       ...(Number.isFinite(d?.opacity) ? { opacity: Math.max(0, Math.min(1, d.opacity)) } : {}), ...(Number.isFinite(d?.fillOpacity) ? { fillOpacity: Math.max(0, Math.min(1, d.fillOpacity)) } : {}),
       ...(typeof d?.arrowStart === "boolean" ? { arrowStart: d.arrowStart } : {}), ...(typeof d?.arrowEnd === "boolean" ? { arrowEnd: d.arrowEnd } : {}),

@@ -4,6 +4,7 @@ import type { CoordFormat } from "../core/coords";
 import { CoordInput } from "./CoordInput";
 import { LockButton, Num } from "./fields";
 import { bullseyeText } from "./WaypointTable";
+import { KindFilter, sortedRows, type SortMode } from "./KindFilter";
 
 interface Props {
   threats: Threat[]; zones: Zone[]; coordFormat: CoordFormat; bullseye: Bullseye | null; magVarDeg: number; lockAll: boolean; selectedZoneId: string | null; onSelectZone: (id: string | null) => void;
@@ -11,6 +12,9 @@ interface Props {
   losOn: Record<string, boolean>; losBusy: string | null; losMsg: string | null; onLos: (id: string, on: boolean) => void;
   onThreat: (id: string, patch: Partial<Threat>) => void; onThreatRemove: (id: string) => void;
   onZone: (id: string, patch: Partial<Zone>) => void; onZoneRemove: (id: string) => void;
+  hiddenThreats: string[]; hiddenZones: string[]; onToggleThreatKind: (id: string) => void; onToggleZoneKind: (id: string) => void;
+  onAllThreatKinds: (show: boolean) => void; onAllZoneKinds: (show: boolean) => void;
+  threatSort: SortMode; zoneSort: SortMode; onThreatSort: (m: SortMode) => void; onZoneSort: (m: SortMode) => void;
 }
 
 function Opacity({ value, onChange }: { value: number; onChange: (v: number) => void }) {
@@ -27,12 +31,14 @@ export function ThreatsZonesPanel(p: Props) {
       <div>
         <h4>Minacce ({p.threats.length})</h4>
         {p.losMsg && <div className="hint">{p.losMsg}</div>}
+        {p.threats.length > 0 && <KindFilter items={THREAT_KINDS.map((k) => ({ id: k.id, label: k.label, color: k.color, count: p.threats.filter((x) => x.kind === k.id).length }))}
+          hidden={p.hiddenThreats} onToggle={p.onToggleThreatKind} onAll={p.onAllThreatKinds} sort={p.threatSort} onSort={p.onThreatSort} />}
         {p.threats.length === 0 ? <div className="empty">Nessuna minaccia. Usa <b>＋ Minaccia</b> nella barra e fai clic sulla mappa.</div> : (
           <table className="grid">
             <thead><tr><th></th><th>Nome</th><th>Tipo</th><th>Coordinate</th><th>Raggio nm</th><th title="Quota del bersaglio per il calcolo del terreno (ft sopra il suolo)">LOS ft AGL</th><th title="Tetto della cupola 3D; vuoto = pari al raggio, max 90.000 ft">Tetto ft</th><th>Terreno</th><th>Opacità</th><th>{p.bullseye?.name ?? "Bullseye"}</th><th></th></tr></thead>
             <tbody>
-              {p.threats.map((t) => (
-                <tr key={t.id}>
+              {sortedRows(p.threats, p.threatSort, (t) => t.name, (t) => t.kind, (k) => THREAT_KINDS.find((x) => x.id === k)?.label ?? k, THREAT_KINDS.map((k) => k.id), 11, (t) => (
+                <tr key={t.id} className={p.hiddenThreats.includes(t.kind) ? "dim" : ""}>
                   <td><LockButton locked={t.locked} forced={p.lockAll} onToggle={() => p.onThreat(t.id, { locked: !t.locked })} /></td>
                   <td><input style={{ width: 90 }} value={t.name} onChange={(e) => p.onThreat(t.id, { name: e.target.value })} /></td>
                   <td><select value={t.kind} onChange={(e) => p.onThreat(t.id, { kind: e.target.value as ThreatKind })}>
@@ -56,12 +62,14 @@ export function ThreatsZonesPanel(p: Props) {
         <h4>Zone ({p.zones.length})</h4>
         {p.zones.length === 0 ? <div className="empty">Nessuna zona. Usa <b>＋ Zona</b>, fai clic per ogni vertice e premi Invio (o il pulsante) per chiudere.</div> : null}
         {p.zones.length > 0 && <div className="hint">Seleziona una zona (clic sulla mappa o sulla riga) per modificarla: trascina i quadrati dei vertici, clic sui «+» per aggiungerne, tasto destro su un vertice per toglierlo, ✥ per spostarla tutta.</div>}
+        {p.zones.length > 0 && <KindFilter items={ZONE_KINDS.map((k) => ({ id: k.id, label: k.label, color: k.color, count: p.zones.filter((x) => x.kind === k.id).length }))}
+          hidden={p.hiddenZones} onToggle={p.onToggleZoneKind} onAll={p.onAllZoneKinds} sort={p.zoneSort} onSort={p.onZoneSort} />}
         {p.zones.length > 0 && (
           <table className="grid">
             <thead><tr><th></th><th>Nome</th><th>Tipo</th><th>Vertici</th><th title="Altezza massima del cilindro 3D (ft MSL), solo ROZ">Quota max ft</th><th>Opacità</th><th></th></tr></thead>
             <tbody>
-              {p.zones.map((z) => (
-                <tr key={z.id} className={z.id === p.selectedZoneId ? "selzone" : ""} onClick={() => p.onSelectZone(z.id === p.selectedZoneId ? null : z.id)}>
+              {sortedRows(p.zones, p.zoneSort, (z) => z.name, (z) => z.kind, (k) => ZONE_KINDS.find((x) => x.id === k)?.label ?? k, ZONE_KINDS.map((k) => k.id), 7, (z) => (
+                <tr key={z.id} className={`${z.id === p.selectedZoneId ? "selzone" : ""} ${p.hiddenZones.includes(z.kind) ? "dim" : ""}`} onClick={() => p.onSelectZone(z.id === p.selectedZoneId ? null : z.id)}>
                   <td><LockButton locked={z.locked} forced={p.lockAll} onToggle={() => p.onZone(z.id, { locked: !z.locked })} /></td>
                   <td><input style={{ width: 110 }} value={z.name} onChange={(e) => p.onZone(z.id, { name: e.target.value })} /></td>
                   <td><select value={z.kind} onChange={(e) => p.onZone(z.id, { kind: e.target.value as ZoneKind })}>

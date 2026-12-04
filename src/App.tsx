@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DrawKind, Drawing, Flight, FuelUnit, MapPoint, Mission, PointKind, Threat, Waypoint, Zone } from "./core/types";
-import { POINT_KINDS } from "./core/types";
+import { POINT_KINDS, THREAT_KINDS, ZONE_KINDS } from "./core/types";
 import { computeFuelPlan } from "./core/fuel";
 import { withMslAltitudes } from "./core/altref";
 import { cloneFlight, newFlight, newMission, newPoint, newThreat, newWaypoint, newZone, parseMission, serializeMission } from "./core/mission";
@@ -37,6 +37,8 @@ import { FuelPanel } from "./ui/FuelPanel";
 import { BullseyePanel, MissionPanel, WindPanel } from "./ui/MissionPanel";
 import { FlightPanel } from "./ui/FlightPanel";
 import { TimingPanel } from "./ui/TimingPanel";
+import { ContextMenu, type CtxInfo } from "./ui/ContextMenu";
+import type { SortMode } from "./ui/KindFilter";
 import { PointsPanel } from "./ui/PointsPanel";
 import { ThreatsZonesPanel } from "./ui/ThreatsZonesPanel";
 import { isTauri, loadMissionFile, pickFile, saveMissionFile } from "./platform";
@@ -51,10 +53,13 @@ function initialMission(): Mission {
   } catch { /* parte da zero */ }
   return newMission();
 }
-interface Prefs { unit: FuelUnit; coordFormat: CoordFormat; lockAll: boolean; asideW: number; asideOpen: boolean; bottomH: number; terrain: TerrainPrefs }
+interface Prefs { unit: FuelUnit; coordFormat: CoordFormat; lockAll: boolean; asideW: number; asideOpen: boolean; bottomH: number; terrain: TerrainPrefs; hidden: HiddenKinds; sort: Record<"points" | "threats" | "zones", SortMode> }
+type HiddenKinds = Record<"points" | "threats" | "zones", string[]>;
+const strArr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+const sortOf = (v: unknown): SortMode => (v === "name" || v === "kind" ? v : "order");
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 function initialPrefs(): Prefs {
-  const d: Prefs = { unit: "lb", coordFormat: "ddm", lockAll: false, asideW: 340, asideOpen: true, bottomH: 280, terrain: DEFAULT_TERRAIN };
+  const d: Prefs = { unit: "lb", coordFormat: "ddm", lockAll: false, asideW: 340, asideOpen: true, bottomH: 280, terrain: DEFAULT_TERRAIN, hidden: { points: [], threats: [], zones: [] }, sort: { points: "order", threats: "order", zones: "order" } };
   try {
     const p = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}");
     return {
@@ -64,6 +69,8 @@ function initialPrefs(): Prefs {
       asideOpen: p.asideOpen !== false,
       asideW: typeof p.asideW === "number" ? clamp(p.asideW, 240, 1000) : d.asideW,
       bottomH: typeof p.bottomH === "number" ? clamp(p.bottomH, 110, 700) : d.bottomH,
+      hidden: { points: strArr(p.hidden?.points), threats: strArr(p.hidden?.threats), zones: strArr(p.hidden?.zones) },
+      sort: { points: sortOf(p.sort?.points), threats: sortOf(p.sort?.threats), zones: sortOf(p.sort?.zones) },
       terrain: {
         mode: ["off", "online", "hgt", "both"].includes(p.terrain?.mode) ? p.terrain.mode : "off",
         hgtDir: typeof p.terrain?.hgtDir === "string" ? p.terrain.hgtDir : null,
@@ -404,6 +411,27 @@ export default function App() {
   // --- LOS delle minacce sul terreno, cupole e cilindri 3D ---
   const [dock, setDock] = useState<DockId | null>(null);
   /** Doppio clic su un elemento della mappa: lo seleziona e apre la finestra corrispondente. */
+  const [ctx, setCtx] = useState<{ kind: SelKind; id: string; x: number; y: number } | null>(null);
+  const ctxElem = (k: SelKind, id: string): { title: string; name: string; locked: boolean } | null | undefined => {
+    switch (k) {
+      case "wp": { const w = active.waypoints.find((x) => x.id === id); return w && { title: "Waypoint", name: w.name, locked: !!w.locked }; }
+      case "threat": { const t = mission.threats.find((x) => x.id === id); return t && { title: "Minaccia", name: t.name, locked: t.locked }; }
+      case "zone": { const z = mission.zones.find((x) => x.id === id); return z && { title: "Zona", name: z.name, locked: z.locked }; }
+      case "point": { const t = mission.points.find((x) => x.id === id); return t && { title: "Punto", name: t.name, locked: t.locked }; }
+      case "bullseye": return mission.bullseye && { title: "Bullseye", name: mission.bullseye.name, locked: mission.bullseye.locked };
+      case "drawing": { const d = drawings.find((x) => x.id === id); return d && { title: "Disegno", name: d.kind === "text" ? d.text ?? "" : d.name ?? "", locked: !!d.locked }; }
+    }
+  };
+  const ctxApply = (k: SelKind, id: string, p: { name?: string; locked?: boolean }) => {
+    switch (k) {
+      case "wp": changeWp(id, p); break;
+      case "threat": changeThreat(id, p); break;
+      case "zone": changeZone(id, p); break;
+      case "point": changePoint(id, p); break;
+      case "bullseye": setMission((m) => (m.bullseye ? { ...m, bullseye: { ...m.bullseye, ...p } } : m)); break;
+      case "drawing": setDrawings((ds) => ds.map((d) => (d.id !== id ? d : { ...d, ...(p.locked !== undefined ? { locked: p.locked } : {}), ...(p.name !== undefined ? (d.kind === "text" ? { text: p.name } : { name: p.name }) : {}) }))); break;
+    }
+  };
   const openElem = (k: SelKind, id: string) => {
     pick(k, id);
     if (k === "wp") { setPrefs((p) => ({ ...p, asideOpen: true })); setDock(null); }
@@ -462,8 +490,15 @@ export default function App() {
     const h = setTimeout(() => { void computeThreatLos(losStale[0]); }, 450);
     return () => clearTimeout(h);
   }, [losStaleSig, losBusy]); // eslint-disable-line react-hooks/exhaustive-deps
-  const losAreas = useMemo<GeoJSON.FeatureCollection>(() => ({ type: "FeatureCollection", features: mission.threats
-    .filter((t) => losOn[t.id] && losModels[t.id]?.key === losKey(t, demMode)).map((t) => losAreaFeature(t, losModels[t.id].model)) }), [mission.threats, losOn, losModels, demMode]);
+  const hid = prefs.hidden;
+  const visPoints = useMemo(() => mission.points.filter((x) => !hid.points.includes(x.kind)), [mission.points, hid.points]);
+  const visThreats = useMemo(() => mission.threats.filter((x) => !hid.threats.includes(x.kind)), [mission.threats, hid.threats]);
+  const visZones = useMemo(() => mission.zones.filter((x) => !hid.zones.includes(x.kind)), [mission.zones, hid.zones]);
+  const toggleKind = (g: keyof HiddenKinds) => (id: string) => setPrefs((p) => ({ ...p, hidden: { ...p.hidden, [g]: p.hidden[g].includes(id) ? p.hidden[g].filter((x) => x !== id) : [...p.hidden[g], id] } }));
+  const allKinds = (g: keyof HiddenKinds, ids: string[]) => (show: boolean) => setPrefs((p) => ({ ...p, hidden: { ...p.hidden, [g]: show ? [] : ids } }));
+  const setSort = (g: keyof HiddenKinds) => (m: SortMode) => setPrefs((p) => ({ ...p, sort: { ...p.sort, [g]: m } }));
+  const losAreas = useMemo<GeoJSON.FeatureCollection>(() => ({ type: "FeatureCollection", features: visThreats
+    .filter((t) => losOn[t.id] && losModels[t.id]?.key === losKey(t, demMode)).map((t) => losAreaFeature(t, losModels[t.id].model)) }), [visThreats, losOn, losModels, demMode]);
   const show3d = terrain.view3d && effTerrain.mode !== "off";
   const rozKey = mission.zones.filter((z) => z.kind === "roz").map((z) => z.id + z.points.join(";")).join("|");
   useEffect(() => {
@@ -482,13 +517,13 @@ export default function App() {
     const none = { type: "FeatureCollection" as const, features: [] as GeoJSON.Feature[] };
     if (!show3d) return { domes: none, rozs: none };
     const ex = effTerrain.exag;
-    const domes = mission.threats.flatMap((t) => {
+    const domes = visThreats.flatMap((t) => {
       const m = losOn[t.id] && losModels[t.id]?.key === losKey(t, demMode) ? losModels[t.id].model : null;
       return m ? domeCellFeatures(t, m, ex) : domeRingFeatures(t, ex);
     });
-    const rozs = mission.zones.map((z) => rozFeature(z, rozGround[z.id] ?? 0, ex)).filter((f): f is GeoJSON.Feature => !!f);
+    const rozs = visZones.map((z) => rozFeature(z, rozGround[z.id] ?? 0, ex)).filter((f): f is GeoJSON.Feature => !!f);
     return { domes: { type: "FeatureCollection" as const, features: domes }, rozs: { type: "FeatureCollection" as const, features: rozs } };
-  }, [show3d, effTerrain.exag, mission.threats, mission.zones, losOn, losModels, rozGround, demMode]);
+  }, [show3d, effTerrain.exag, visThreats, visZones, losOn, losModels, rozGround, demMode]);
 
   const [aero, setAero] = useState<AeroDb | null>(null);
   const [aeroBusy, setAeroBusy] = useState<string | null>(null);
@@ -597,6 +632,11 @@ export default function App() {
       <input ref={fileInput} type="file" accept=".gmp,.json" hidden
         onChange={async (e) => { const f = e.target.files?.[0]; if (f) applyMissionText(await f.text()); e.target.value = ""; }} />
 
+      {ctx && (() => { const e = ctxElem(ctx.kind, ctx.id); return e ? (
+        <ContextMenu x={ctx.x} y={ctx.y} key={`${ctx.kind}:${ctx.id}`}
+          wp={ctx.kind === "wp" ? (() => { const w = active.waypoints.find((x) => x.id === ctx.id); return w ? { altFt: w.altFt, altRef: w.altRef, kias: w.kias } : undefined; })() : undefined}
+          onWp={(patch) => changeWp(ctx.id, patch)} info={{ ...e, lockedByAll: lockAll } as CtxInfo} onClose={() => setCtx(null)}
+          onLock={() => ctxApply(ctx.kind, ctx.id, { locked: !e.locked })} onRename={(name) => ctxApply(ctx.kind, ctx.id, { name })} />) : null; })()}
       <LeftDock open={prefs.asideOpen} onToggle={() => setPrefs((p) => ({ ...p, asideOpen: !p.asideOpen }))} />
 
       <aside hidden={!prefs.asideOpen}>
@@ -611,14 +651,14 @@ export default function App() {
         <MapView drawings={drawings} drawDraft={drawDraft} onInsertWp={insertWp}
           selectedDrawingId={selDrawing} onSelectDrawing={(id) => (id ? pick("drawing", id) : setSelDrawing(null))} onMoveDrawingVertex={moveDrawingVertex} onMoveDrawing={moveDrawing} onInsertDrawingVertex={insertDrawingVertex} onRemoveDrawingVertex={removeDrawingVertex}
           onMoveDrawingText={(id, la, lo) => setDrawings((d) => d.map((x) => (x.id === id ? { ...x, points: [[la, lo]] } : x)))} losAreas={losAreas} volumes={volumes} airports={aeroGeo} navaids={navGeo} aeroShow={aeroShow} userPoints={dbGeo} userPointSel={dbSelPos} onSelectUserPoint={(layer, idx) => { setDbSel({ layer, idx }); setDock("pointdb"); }} airportSel={airport ? { lat: airport.lat, lon: airport.lon } : null}
-          onSelectAirport={(id) => { setAirport(aero?.airports.find((a) => a.id === id) ?? null); if (id !== null) setDock("aero"); }} terrain={effTerrain} sources={readySources} flights={views} activeId={active.id} threats={mission.threats} zones={mission.zones}
-          points={mission.points} selectedPointId={selectedPointId} onMovePoint={(id, la, lo) => changePoint(id, { lat: la, lon: lo })} onSelectPoint={(id) => pick("point", id)}
+          onSelectAirport={(id) => { setAirport(aero?.airports.find((a) => a.id === id) ?? null); if (id !== null) setDock("aero"); }} terrain={effTerrain} sources={readySources} flights={views} activeId={active.id} threats={visThreats} zones={visZones}
+          points={visPoints} selectedPointId={selectedPointId} onMovePoint={(id, la, lo) => changePoint(id, { lat: la, lon: lo })} onSelectPoint={(id) => pick("point", id)}
           bullseye={mission.bullseye} unit={unit} magVarDeg={mission.magVarDeg} selectedId={selectedId} selectedZoneId={selectedZoneId} lockAll={lockAll} tool={tool}
           zoneDraft={zoneDraft} measure={measure} fitBounds={fit} onClick={onMapClick}
           onMoveWp={(id, la, lo) => changeWp(id, { lat: la, lon: lo })} onMoveThreat={(id, la, lo) => changeThreat(id, { lat: la, lon: lo })}
           onMoveBullseye={(la, lo) => setMission((m) => (m.bullseye ? { ...m, bullseye: { ...m.bullseye, lat: la, lon: lo } } : m))}
           onSelectWp={(id) => pick("wp", id)} onSelectZone={(id) => (id ? pick("zone", id) : setSelectedZoneId(null))}
-          onOpen={openElem} onDeselectAll={() => pick(null)} selectedThreatId={selThreat} onSelectThreat={(id) => pick("threat", id)} bullseyeSelected={selBe} onSelectBullseye={() => pick("bullseye")} onMoveZoneVertex={moveZoneVertex} onMoveZone={moveZone}
+          onOpen={openElem} onContextMenu={(k, id, x, y) => { pick(k, id); setCtx({ kind: k, id, x, y }); }} onDeselectAll={() => pick(null)} selectedThreatId={selThreat} onSelectThreat={(id) => pick("threat", id)} bullseyeSelected={selBe} onSelectBullseye={() => pick("bullseye")} onMoveZoneVertex={moveZoneVertex} onMoveZone={moveZone}
           onInsertZoneVertex={insertZoneVertex} onRemoveZoneVertex={removeZoneVertex} onCursor={(la, lo) => setCursor([la, lo])} />
         <div className="cursor">{curLabel}</div>
         {dock && (
@@ -629,8 +669,11 @@ export default function App() {
               onFocus={(d) => { const la = d.points.map((x) => x[0]), lo = d.points.map((x) => x[1]); const pad = 0.05; fitTo([Math.min(...lo) - pad, Math.min(...la) - pad, Math.max(...lo) + pad, Math.max(...la) + pad]); }} />}
             {dock === "points" && <PointsPanel points={mission.points} coordFormat={coordFormat} bullseye={mission.bullseye} magVarDeg={mission.magVarDeg} lockAll={lockAll}
             selectedId={selectedPointId} onSelect={setSelectedPointId} onChange={changePoint}
+            hidden={hid.points} onToggleKind={toggleKind("points")} onAllKinds={allKinds("points", POINT_KINDS.map((k) => k.id))} sort={prefs.sort.points} onSort={setSort("points")}
             onRemove={(id) => setMission((m) => ({ ...m, points: m.points.filter((t) => t.id !== id) }))} />}
-            {dock === "threats" && <ThreatsZonesPanel losOn={losOn} losBusy={losBusy} losMsg={losMsg} onLos={toggleLos} threats={mission.threats} zones={mission.zones} coordFormat={coordFormat} bullseye={mission.bullseye}
+            {dock === "threats" && <ThreatsZonesPanel hiddenThreats={hid.threats} hiddenZones={hid.zones} onToggleThreatKind={toggleKind("threats")} onToggleZoneKind={toggleKind("zones")}
+            onAllThreatKinds={allKinds("threats", THREAT_KINDS.map((k) => k.id))} onAllZoneKinds={allKinds("zones", ZONE_KINDS.map((k) => k.id))}
+            threatSort={prefs.sort.threats} zoneSort={prefs.sort.zones} onThreatSort={setSort("threats")} onZoneSort={setSort("zones")} losOn={losOn} losBusy={losBusy} losMsg={losMsg} onLos={toggleLos} threats={mission.threats} zones={mission.zones} coordFormat={coordFormat} bullseye={mission.bullseye}
             magVarDeg={mission.magVarDeg} lockAll={lockAll} selectedZoneId={selectedZoneId} onSelectZone={setSelectedZoneId} onThreat={changeThreat}
             onThreatRemove={(id) => setMission((m) => ({ ...m, threats: m.threats.filter((t) => t.id !== id) }))}
             onZone={changeZone} onZoneRemove={(id) => setMission((m) => ({ ...m, zones: m.zones.filter((z) => z.id !== id) }))} />}
