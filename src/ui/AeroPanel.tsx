@@ -16,9 +16,11 @@ interface Props {
   onSelect: (a: Airport | null) => void;
   onUseAs: (a: Airport, as: "dep" | "arr") => void;
   onClear: () => void;
+  show: { apt: boolean; nav: boolean };
+  onShow: (s: { apt: boolean; nav: boolean }) => void;
 }
 
-export function AeroPanel({ db, busy, error, selected, isTauri, onDownload, onFolder, onSelect, onUseAs, onClear }: Props) {
+export function AeroPanel({ db, busy, error, selected, isTauri, onDownload, onFolder, onSelect, onUseAs, onClear, show, onShow }: Props) {
   const [q, setQ] = useState("");
   const results = useMemo(() => (db ? searchAirports(db, q, 12) : []), [db, q]);
   const navs = useMemo(() => (db && selected ? navaidsNear(db, selected.lat, selected.lon, 30).slice(0, 8) : []), [db, selected]);
@@ -38,7 +40,11 @@ export function AeroPanel({ db, busy, error, selected, isTauri, onDownload, onFo
       {error && <p className="err">{error}</p>}
       {db && (
         <>
-          <p className="hint">{db.source}: {db.airports.length.toLocaleString("it-IT")} aeroporti, {db.navaids.length.toLocaleString("it-IT")} radioaiuti. Clic su un punto verde della mappa o cerca qui.</p>
+          <p className="hint">{db.source}: {db.airports.length.toLocaleString("it-IT")} aeroporti, {db.navaids.length.toLocaleString("it-IT")} radioaiuti. Clic su un simbolo verde della mappa o cerca qui.</p>
+          <div className="btnrow">
+            <label><input type="checkbox" checked={show.apt} onChange={(e) => onShow({ ...show, apt: e.target.checked })} /> Aeroporti</label>
+            <label><input type="checkbox" checked={show.nav} onChange={(e) => onShow({ ...show, nav: e.target.checked })} /> VOR · VORTAC · TACAN · DME · NDB</label>
+          </div>
           <input value={q} placeholder="ICAO, IATA, nome o città…" onChange={(e) => setQ(e.target.value)} />
           {results.length > 0 && (
             <ul className="aerolist">

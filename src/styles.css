@@ -151,3 +151,10 @@ table.mini tr.off { opacity: .5; }
 .ptsel { color: var(--text); }
 .symcell svg { display: block; }
 tr.selrow { background: #243038; }
+
+/* banche dati punti e popup mappa */
+.dbrow { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.dbrow .dbname { flex: 1; min-width: 0; }
+.dbrow input[type="color"] { width: 28px; height: 22px; padding: 0; border: 0; background: none; }
+.hoverpop .maplibregl-popup-content { background: #101418; color: #e8eef2; padding: 5px 8px; font-size: 12px; border: 1px solid #39ff14; }
+.hoverpop .maplibregl-popup-tip { display: none; }

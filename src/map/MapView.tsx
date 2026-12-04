@@ -7,6 +7,7 @@ import { THREAT_KINDS, ZONE_KINDS } from "../core/types";
 import { circlePolygon, distanceNm, greatCircleLine, initialBearing } from "../core/geo";
 import type { MapSource } from "./sources";
 import { fmtFuel } from "../ui/format";
+import { registerAeroIcons } from "../aero/icons";
 import { demSource, type TerrainMode } from "./terrain";
 
 export type Tool = "none" | "wp" | "threat" | "zone" | "measure" | "bullseye" | "point";
@@ -37,6 +38,13 @@ interface Props {
   /** Aeroporti da mostrare (GeoJSON con id, ident, size) e posizione di quello selezionato. */
   airports: GeoJSON.FeatureCollection | null;
   airportSel: { lat: number; lon: number } | null;
+  /** Radioaiuti (VOR, VORTAC, TACAN, DME, NDB) e interruttori di visibilità. */
+  navaids: GeoJSON.FeatureCollection | null;
+  aeroShow: { apt: boolean; nav: boolean };
+  /** Banche dati punti importate (GPX/KML) e punto selezionato. */
+  userPoints: GeoJSON.FeatureCollection | null;
+  userPointSel: { lat: number; lon: number } | null;
+  onSelectUserPoint: (layer: string, idx: number) => void;
   onSelectAirport: (id: number | null) => void;
   fitBounds: { bounds: [number, number, number, number]; nonce: number } | null;
   onClick: (lat: number, lon: number) => void;
@@ -52,6 +60,31 @@ interface Props {
   onCursor: (lat: number, lon: number) => void;
 }
 
+const HOVER_LAYERS = ["airports-large", "airports-medium", "airports-small", "navaids-major", "navaids-minor", "userpts-pt"];
+let hoverPopup: maplibregl.Popup | null = null;
+let hoverKey = "";
+const escHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+/** Niente etichette GL (nessun server di caratteri offline): nome e dati in un popup al passaggio del mouse. */
+function hover(m: maplibregl.Map, f: maplibregl.MapGeoJSONFeature | undefined) {
+  const key = f ? `${f.layer.id}|${f.properties?.id ?? f.properties?.layer}|${f.properties?.idx ?? ""}` : "";
+  if (key === hoverKey) return;
+  hoverKey = key;
+  hoverPopup?.remove(); hoverPopup = null;
+  if (!f || f.geometry.type !== "Point") return;
+  const pr = f.properties ?? {};
+  const html = f.layer.id.startsWith("airports") ? `<b>${escHtml(String(pr.ident))}</b> ${escHtml(String(pr.name))}`
+    : f.layer.id.startsWith("navaids") ? `<b>${escHtml(String(pr.ident))}</b> ${escHtml(String(pr.type))} ${escHtml(String(pr.freq ?? ""))}<br>${escHtml(String(pr.name))}`
+    : `<b>${escHtml(String(pr.name))}</b>`;
+  hoverPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12, className: "hoverpop" })
+    .setLngLat(f.geometry.coordinates as [number, number]).setHTML(html).addTo(m);
+}
+function showNavPopup(m: maplibregl.Map, f: maplibregl.MapGeoJSONFeature) {
+  if (f.geometry.type !== "Point") return;
+  const pr = f.properties ?? {};
+  const [lon, lat] = f.geometry.coordinates;
+  new maplibregl.Popup({ offset: 12, className: "hoverpop" }).setLngLat([lon, lat]).setHTML(
+    `<b>${escHtml(String(pr.ident))}</b> · ${escHtml(String(pr.type))}<br>${escHtml(String(pr.name))}<br>${escHtml(String(pr.freq ?? ""))}${pr.ch ? ` · canale ${escHtml(String(pr.ch))}` : ""}<br>${lat.toFixed(4)}, ${lon.toFixed(4)}`).addTo(m);
+}
 const srcLayerId = (id: string) => `src-${id}`;
 const OVERLAY_FIRST = "zones-fill"; // le mappe raster vanno sotto questo livello
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -140,10 +173,24 @@ export function MapView(p: Props) {
         paint: { "circle-radius": 5, "circle-color": "#ffffff", "circle-stroke-color": "#000", "circle-stroke-width": 1.5 } });
       m.addSource("airports", { type: "geojson", data: EMPTY });
       m.addSource("airsel", { type: "geojson", data: EMPTY });
-      for (const [sz, minzoom, r] of [["large", 2, 5], ["medium", 5, 4], ["small", 8, 3]] as const)
-        m.addLayer({ id: `airports-${sz}`, type: "circle", source: "airports", minzoom, filter: ["==", ["get", "size"], sz],
-          paint: { "circle-radius": r, "circle-color": "#00d1b2", "circle-stroke-color": "#04201c", "circle-stroke-width": 1.2, "circle-opacity": 0.9 } });
-      m.addLayer({ id: "airsel-ring", type: "circle", source: "airsel", paint: { "circle-radius": 11, "circle-color": "#00d1b2", "circle-opacity": 0.15, "circle-stroke-color": "#00d1b2", "circle-stroke-width": 2 } });
+      registerAeroIcons(m);
+      m.addSource("navaids", { type: "geojson", data: EMPTY });
+      m.addSource("userpts", { type: "geojson", data: EMPTY });
+      m.addSource("userptsel", { type: "geojson", data: EMPTY });
+      m.addLayer({ id: "userpts-pt", type: "circle", source: "userpts", paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, 2.5, 10, 5], "circle-color": ["get", "color"], "circle-stroke-color": "#000", "circle-stroke-width": 1, "circle-opacity": 0.95 } });
+      m.addLayer({ id: "userptsel-ring", type: "circle", source: "userptsel", paint: { "circle-radius": 10, "circle-color": "#ffffff", "circle-opacity": 0.12, "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+      const navSize = ["interpolate", ["linear"], ["zoom"], 4, 0.6, 9, 0.9, 13, 1.1] as maplibregl.ExpressionSpecification;
+      // radioaiuti principali (VOR/VORTAC/TACAN) da zoom 5; DME e NDB solo ravvicinati
+      m.addLayer({ id: "navaids-major", type: "symbol", source: "navaids", minzoom: 5, filter: ["==", ["get", "major"], true],
+        layout: { "icon-image": ["get", "icon"], "icon-size": navSize, "icon-allow-overlap": true } });
+      m.addLayer({ id: "navaids-minor", type: "symbol", source: "navaids", minzoom: 9, filter: ["==", ["get", "major"], false],
+        layout: { "icon-image": ["get", "icon"], "icon-size": navSize, "icon-allow-overlap": true } });
+      // aeroporti: cerchio con barra pista orientata come la pista principale
+      for (const [sz, minzoom, k] of [["large", 2, 1], ["medium", 5, 0.85], ["small", 8, 0.7]] as const)
+        m.addLayer({ id: `airports-${sz}`, type: "symbol", source: "airports", minzoom, filter: ["==", ["get", "size"], sz],
+          layout: { "icon-image": "apt", "icon-size": k, "icon-rotate": ["get", "rot"], "icon-rotation-alignment": "map", "icon-allow-overlap": true } });
+      m.addLayer({ id: "airsel-ring", type: "circle", source: "airsel", paint: { "circle-radius": 11, "circle-color": "#39ff14", "circle-opacity": 0.15, "circle-stroke-color": "#39ff14", "circle-stroke-width": 2 } });
       loaded.current = true;
       syncAirports();
       syncSources();
@@ -154,12 +201,21 @@ export function MapView(p: Props) {
       if (cb.current.tool === "none") {
         const ap = m.queryRenderedFeatures(e.point, { layers: ["airports-large", "airports-medium", "airports-small"].filter((l) => m.getLayer(l)) })[0];
         if (ap) { cb.current.onSelectAirport(ap.properties?.id as number); return; }
+        const nv = m.queryRenderedFeatures(e.point, { layers: ["navaids-major", "navaids-minor"].filter((l) => m.getLayer(l)) })[0];
+        if (nv) { showNavPopup(m, nv); return; }
+        const up = m.queryRenderedFeatures(e.point, { layers: ["userpts-pt"] })[0];
+        if (up) { cb.current.onSelectUserPoint(up.properties?.layer as string, up.properties?.idx as number); return; }
         const f = m.queryRenderedFeatures(e.point, { layers: ["zones-fill"] })[0];
         cb.current.onSelectZone((f?.properties?.id as string | undefined) ?? null);
       }
       cb.current.onClick(e.lngLat.lat, e.lngLat.lng);
     });
-    m.on("mousemove", (e) => cb.current.onCursor(e.lngLat.lat, e.lngLat.lng));
+    m.on("mousemove", (e) => {
+      cb.current.onCursor(e.lngLat.lat, e.lngLat.lng);
+      const hit = m.queryRenderedFeatures(e.point, { layers: HOVER_LAYERS.filter((l) => m.getLayer(l)) })[0];
+      m.getCanvas().style.cursor = hit && cb.current.tool === "none" ? "pointer" : "";
+      hover(m, hit);
+    });
     const ro = new ResizeObserver(() => m.resize());
     ro.observe(box.current!);
     map.current = m;
@@ -221,12 +277,19 @@ export function MapView(p: Props) {
   function syncAirports() {
     const m = map.current;
     if (!m || !loaded.current) return;
-    (m.getSource("airports") as maplibregl.GeoJSONSource | undefined)?.setData(cb.current.airports ?? EMPTY);
-    const sel = cb.current.airportSel;
-    (m.getSource("airsel") as maplibregl.GeoJSONSource | undefined)?.setData(sel
-      ? { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [sel.lon, sel.lat] } }] } : EMPTY);
+    const q = cb.current;
+    (m.getSource("airports") as maplibregl.GeoJSONSource | undefined)?.setData(q.airports ?? EMPTY);
+    (m.getSource("navaids") as maplibregl.GeoJSONSource | undefined)?.setData(q.navaids ?? EMPTY);
+    const one = (s: { lat: number; lon: number } | null): GeoJSON.FeatureCollection => s
+      ? { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [s.lon, s.lat] } }] } : EMPTY;
+    (m.getSource("airsel") as maplibregl.GeoJSONSource | undefined)?.setData(one(q.airportSel));
+    (m.getSource("userpts") as maplibregl.GeoJSONSource | undefined)?.setData(q.userPoints ?? EMPTY);
+    (m.getSource("userptsel") as maplibregl.GeoJSONSource | undefined)?.setData(one(q.userPointSel));
+    const vis = (ids: string[], on: boolean) => { for (const id of ids) if (m.getLayer(id)) m.setLayoutProperty(id, "visibility", on ? "visible" : "none"); };
+    vis(["airports-large", "airports-medium", "airports-small", "airsel-ring"], q.aeroShow.apt);
+    vis(["navaids-major", "navaids-minor"], q.aeroShow.nav);
   }
-  useEffect(syncAirports, [p.airports, p.airportSel?.lat, p.airportSel?.lon]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(syncAirports, [p.airports, p.navaids, p.userPoints, p.aeroShow.apt, p.aeroShow.nav, p.airportSel?.lat, p.airportSel?.lon, p.userPointSel?.lat, p.userPointSel?.lon]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function syncOverlays() {
     const m = map.current;

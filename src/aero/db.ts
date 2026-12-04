@@ -100,10 +100,30 @@ export function nearestAirport(db: AeroDb, lat: number, lon: number, maxNm = 5):
   return best;
 }
 
-/** GeoJSON per il livello mappa: grandi sempre visibili, medi da zoom 6, piccoli da zoom 9. */
+/** Prua (gradi veri) della pista aperta più lunga, per orientare il simbolo; null se ignota. */
+export function mainRunwayHeading(a: Airport): number | null {
+  let best: Runway | null = null;
+  for (const r of a.runways) if (!r.closed && (r.leHdg !== null || r.heHdg !== null) && (!best || r.lengthFt > best.lengthFt)) best = r;
+  if (!best) return null;
+  const h = best.leHdg ?? best.heHdg!;
+  return ((h % 180) + 180) % 180;
+}
+
+/** GeoJSON per il livello mappa: `rot` ruota la barra pista (disegnata orizzontale = prua 90°). */
 export function airportsGeoJson(db: AeroDb): GeoJSON.FeatureCollection {
-  return { type: "FeatureCollection", features: db.airports.map((a) => ({
-    type: "Feature", geometry: { type: "Point", coordinates: [a.lon, a.lat] },
-    properties: { id: a.id, ident: a.ident, size: a.size },
-  })) };
+  return { type: "FeatureCollection", features: db.airports.map((a) => {
+    const h = mainRunwayHeading(a);
+    return { type: "Feature", geometry: { type: "Point", coordinates: [a.lon, a.lat] },
+      properties: { id: a.id, ident: a.ident, name: a.name, size: a.size, rot: h === null ? 0 : h - 90 } } as GeoJSON.Feature;
+  }) };
+}
+
+const MAJOR_NAV = new Set(["VOR", "VOR-DME", "VORTAC", "TACAN"]);
+/** Radioaiuti per la mappa: `major` = VOR/VORTAC/TACAN (visibili prima), DME/NDB solo a zoom alto. */
+export function navaidsGeoJson(db: AeroDb, navIcon: (type: string) => string): GeoJSON.FeatureCollection {
+  return { type: "FeatureCollection", features: db.navaids.map((n) => ({
+    type: "Feature", geometry: { type: "Point", coordinates: [n.lon, n.lat] },
+    properties: { id: n.id, ident: n.ident, name: n.name, type: n.type, icon: navIcon(n.type), major: MAJOR_NAV.has(n.type),
+      freq: n.freqKhz > 30000 && n.type !== "NDB" && n.type !== "NDB-DME" ? `${(n.freqKhz / 1000).toFixed(2)} MHz` : n.freqKhz ? `${n.freqKhz} kHz` : "", ch: n.dmeChannel },
+  } as GeoJSON.Feature)) };
 }

@@ -18,7 +18,10 @@ import { WeatherPanel } from "./ui/WeatherPanel";
 import { importFromMiz, readMiz, type ImportOptions, type MizFile } from "./dcs/miz";
 import { readFileBytes } from "./platform";
 import { AeroPanel } from "./ui/AeroPanel";
-import { airportsGeoJson, type AeroDb, type Airport } from "./aero/db";
+import { PointDbPanel, type DbSel } from "./ui/PointDbPanel";
+import { deleteLayer, layerGeoJson, listLayers, saveLayer, type PointLayer } from "./pointdb/store";
+import { navIcon } from "./aero/icons";
+import { airportsGeoJson, navaidsGeoJson, type AeroDb, type Airport } from "./aero/db";
 import { downloadOurAirports, loadCached, loadFromFolder } from "./aero/load";
 import { ExportMenu } from "./ui/ExportMenu";
 import { runExport, type ExportKind } from "./exporter";
@@ -339,6 +342,32 @@ export default function App() {
   const [aeroErr, setAeroErr] = useState<string | null>(null);
   const [airport, setAirport] = useState<Airport | null>(null);
   const aeroGeo = useMemo(() => (aero ? airportsGeoJson(aero) : null), [aero]);
+  const navGeo = useMemo(() => (aero ? navaidsGeoJson(aero, navIcon) : null), [aero]);
+  const [aeroShow, setAeroShow] = useState({ apt: true, nav: true });
+  // banche dati punti GPX/KML (persistenti, separate dalla missione)
+  const [dbLayers, setDbLayers] = useState<PointLayer[]>([]);
+  const [dbSel, setDbSel] = useState<DbSel | null>(null);
+  useEffect(() => { void listLayers().then(setDbLayers); }, []);
+  const dbGeo = useMemo(() => layerGeoJson(dbLayers), [dbLayers]);
+  const dbSelPos = useMemo(() => { const pt = dbSel ? dbLayers.find((l) => l.id === dbSel.layer)?.points[dbSel.idx] : null; return pt ? { lat: pt.lat, lon: pt.lon } : null; }, [dbSel, dbLayers]);
+  const dbAdd = (l: PointLayer) => { setDbLayers((a) => [...a, l]); void saveLayer(l); fitTo(bboxOf(l)); };
+  const bboxOf = (l: PointLayer): [number, number, number, number] => {
+    let w = 180, s = 90, e = -180, n = -90;
+    for (const p of l.points) { w = Math.min(w, p.lon); e = Math.max(e, p.lon); s = Math.min(s, p.lat); n = Math.max(n, p.lat); }
+    const pad = Math.max(0.02, (e - w) * 0.05, (n - s) * 0.05);
+    return [w - pad, s - pad, e + pad, n + pad];
+  };
+  const dbPatch = (id: string, patch: Partial<PointLayer>) => setDbLayers((a) => a.map((l) => {
+    if (l.id !== id) return l;
+    const u = { ...l, ...patch }; void saveLayer(u); return u;
+  }));
+  const dbRemove = (id: string) => { setDbLayers((a) => a.filter((l) => l.id !== id)); void deleteLayer(id); setDbSel((s) => (s?.layer === id ? null : s)); };
+  const dbUse = (layer: string, idx: number, kind: PointKind) => {
+    const src = dbLayers.find((l) => l.id === layer)?.points[idx];
+    if (!src) return;
+    const pt = { ...newPoint(src.lat, src.lon, mission.points.length + 1, kind), name: src.name.slice(0, 24), notes: src.desc.slice(0, 120) };
+    setMission((m) => ({ ...m, points: [...m.points, pt] })); setSelectedPointId(pt.id); setTab("pts");
+  };
   useEffect(() => { void loadCached().then((d) => { if (d) setAero(d); }); }, []);
   const runAero = async (job: () => Promise<AeroDb | null>) => {
     setAeroErr(null); setAeroBusy("Attendere…");
@@ -420,7 +449,9 @@ export default function App() {
           anchor={weatherAnchor} onReal={(r) => { patchMission({ weather: r.weather, wind: r.wind }); setInfoMsg(`Meteo reale applicato: ${r.note}. Vento a ${r.wind.length} livelli.`); }} />
         <AeroPanel db={aero} busy={aeroBusy} error={aeroErr} selected={airport} isTauri={isTauri}
           onDownload={() => runAero(() => { setAeroBusy("Scarico…"); return downloadOurAirports((m) => setAeroBusy(m)); })}
-          onFolder={() => runAero(loadFromFolder)} onSelect={selectAirport} onUseAs={useAirport} onClear={() => { setAero(null); setAirport(null); }} />
+          onFolder={() => runAero(loadFromFolder)} onSelect={selectAirport} onUseAs={useAirport} onClear={() => { setAero(null); setAirport(null); }} show={aeroShow} onShow={setAeroShow} />
+        <PointDbPanel layers={dbLayers} selected={dbSel} onAdd={dbAdd} onPatch={dbPatch} onRemove={dbRemove} onSelect={setDbSel}
+          onFit={(id) => { const l = dbLayers.find((x) => x.id === id); if (l) fitTo(bboxOf(l)); }} onUse={dbUse} />
         <SourcesPanel terrain={terrain} hgtInfo={hgtInfo} terrMsg={terrMsg} onTerrain={patchTerrain} onPickHgt={onPickHgt} onClearHgt={onClearHgt} sources={sources} status={status} message={srcMsg}
           onAddOnline={onAddOnline} onAddOffline={onAddOffline} onRemove={onRemoveSource}
           onMove={(id, d) => setSources((l) => moveSource(l, id, d))}
@@ -430,7 +461,7 @@ export default function App() {
       <div className="vsplit" onPointerDown={startDrag("v")} title="Trascina per allargare o restringere il pannello" />
 
       <main>
-        <MapView airports={aeroGeo} airportSel={airport ? { lat: airport.lat, lon: airport.lon } : null}
+        <MapView airports={aeroGeo} navaids={navGeo} aeroShow={aeroShow} userPoints={dbGeo} userPointSel={dbSelPos} onSelectUserPoint={(layer, idx) => setDbSel({ layer, idx })} airportSel={airport ? { lat: airport.lat, lon: airport.lon } : null}
           onSelectAirport={(id) => setAirport(aero?.airports.find((a) => a.id === id) ?? null)} terrain={effTerrain} sources={readySources} flights={views} activeId={active.id} threats={mission.threats} zones={mission.zones}
           points={mission.points} selectedPointId={selectedPointId} onMovePoint={(id, la, lo) => changePoint(id, { lat: la, lon: lo })} onSelectPoint={(id) => { setSelectedPointId(id); setTab("pts"); }}
           bullseye={mission.bullseye} unit={unit} magVarDeg={mission.magVarDeg} selectedId={selectedId} selectedZoneId={selectedZoneId} lockAll={lockAll} tool={tool}
