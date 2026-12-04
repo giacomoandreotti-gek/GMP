@@ -21,6 +21,9 @@ import { AeroPanel } from "./ui/AeroPanel";
 import { PointDbPanel, type DbSel } from "./ui/PointDbPanel";
 import { deleteLayer, layerGeoJson, listLayers, saveLayer, type PointLayer } from "./pointdb/store";
 import { navIcon } from "./aero/icons";
+import { DemSampler, bboxAround } from "./los/dem";
+import { computeLos, NM, type LosModel } from "./los/los";
+import { domeCellFeatures, domeRingFeatures, losAreaFeature, losKey, rozFeature, zoneCentroid } from "./los/volumes";
 import { airportsGeoJson, navaidsGeoJson, type AeroDb, type Airport } from "./aero/db";
 import { downloadOurAirports, loadCached, loadFromFolder } from "./aero/load";
 import { ExportMenu } from "./ui/ExportMenu";
@@ -337,6 +340,68 @@ export default function App() {
       setInfoMsg(r.notes.join(" "));
     } catch (e) { setFileMsg(`Importazione non riuscita: ${(e as Error).message}`); setMizPending(null); }
   };
+  // --- LOS delle minacce sul terreno, cupole e cilindri 3D ---
+  const [losOn, setLosOn] = useState<Record<string, boolean>>({});
+  const [losModels, setLosModels] = useState<Record<string, { key: string; model: LosModel }>>({});
+  const [losBusy, setLosBusy] = useState<string | null>(null);
+  const [losMsg, setLosMsg] = useState<string | null>(null);
+  const [rozGround, setRozGround] = useState<Record<string, number>>({});
+  const sampler = useRef<{ mode: string; s: DemSampler } | null>(null);
+  const demMode = (effTerrain.mode === "off" ? "online" : effTerrain.mode) as "online" | "hgt" | "both";
+  const getSampler = () => { if (!sampler.current || sampler.current.mode !== demMode) sampler.current = { mode: demMode, s: new DemSampler(demMode) }; return sampler.current.s; };
+  const computeThreatLos = async (t: Threat) => {
+    setLosBusy(t.id); setLosMsg(null);
+    try {
+      const s = getSampler(), R = t.rangeNm * NM;
+      const r = await s.ensure(bboxAround(t.lat, t.lon, R * 1.02));
+      if (r.missing === r.total) { setLosMsg("Dati del terreno non disponibili (rete assente o nessun file HGT per quest'area): calcolo non eseguito."); setLosOn((o) => ({ ...o, [t.id]: false })); return; }
+      if (r.missing > 0) setLosMsg(`Attenzione: ${r.missing} tile di terreno su ${r.total} mancanti, in quelle zone il terreno vale 0 m.`);
+      else if (effTerrain.mode === "off") setLosMsg("Terreno: DEM online (la modalità terreno è spenta nelle impostazioni).");
+      const model = computeLos({ lat: t.lat, lon: t.lon, rangeM: R, elev: s.elev });
+      setLosModels((m) => ({ ...m, [t.id]: { key: losKey(t, demMode), model } }));
+    } catch (e) { setLosMsg(`Calcolo LOS non riuscito: ${(e as Error).message}`); setLosOn((o) => ({ ...o, [t.id]: false })); }
+    finally { setLosBusy(null); }
+  };
+  const toggleLos = (id: string, on: boolean) => {
+    setLosOn((o) => ({ ...o, [id]: on }));
+    if (!on) setLosMsg(null);
+  };
+  // ricalcolo automatico quando una minaccia con LOS attivo viene spostata o cambiata
+  const losStale = mission.threats.filter((t) => losOn[t.id] && t.rangeNm > 0 && losModels[t.id]?.key !== losKey(t, demMode));
+  const losStaleSig = losStale.map((t) => t.id + losKey(t, demMode)).join(",");
+  useEffect(() => {
+    if (!losStale.length || losBusy) return;
+    const h = setTimeout(() => { void computeThreatLos(losStale[0]); }, 450);
+    return () => clearTimeout(h);
+  }, [losStaleSig, losBusy]); // eslint-disable-line react-hooks/exhaustive-deps
+  const losAreas = useMemo<GeoJSON.FeatureCollection>(() => ({ type: "FeatureCollection", features: mission.threats
+    .filter((t) => losOn[t.id] && losModels[t.id]?.key === losKey(t, demMode)).map((t) => losAreaFeature(t, losModels[t.id].model)) }), [mission.threats, losOn, losModels, demMode]);
+  const show3d = terrain.view3d && effTerrain.mode !== "off";
+  const rozKey = mission.zones.filter((z) => z.kind === "roz").map((z) => z.id + z.points.join(";")).join("|");
+  useEffect(() => {
+    if (!show3d) return;
+    const roz = mission.zones.filter((z) => z.kind === "roz" && z.points.length >= 3);
+    if (!roz.length) return;
+    let dead = false;
+    void (async () => {
+      const s = getSampler(), out: Record<string, number> = {};
+      for (const z of roz) { const [la, lo] = zoneCentroid(z); await s.ensure(bboxAround(la, lo, 500)); out[z.id] = s.elev(la, lo); }
+      if (!dead) setRozGround(out);
+    })();
+    return () => { dead = true; };
+  }, [show3d, rozKey, demMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  const volumes = useMemo(() => {
+    const none = { type: "FeatureCollection" as const, features: [] as GeoJSON.Feature[] };
+    if (!show3d) return { domes: none, rozs: none };
+    const ex = effTerrain.exag;
+    const domes = mission.threats.flatMap((t) => {
+      const m = losOn[t.id] && losModels[t.id]?.key === losKey(t, demMode) ? losModels[t.id].model : null;
+      return m ? domeCellFeatures(t, m, ex) : domeRingFeatures(t, ex);
+    });
+    const rozs = mission.zones.map((z) => rozFeature(z, rozGround[z.id] ?? 0, ex)).filter((f): f is GeoJSON.Feature => !!f);
+    return { domes: { type: "FeatureCollection" as const, features: domes }, rozs: { type: "FeatureCollection" as const, features: rozs } };
+  }, [show3d, effTerrain.exag, mission.threats, mission.zones, losOn, losModels, rozGround, demMode]);
+
   const [aero, setAero] = useState<AeroDb | null>(null);
   const [aeroBusy, setAeroBusy] = useState<string | null>(null);
   const [aeroErr, setAeroErr] = useState<string | null>(null);
@@ -461,7 +526,7 @@ export default function App() {
       <div className="vsplit" onPointerDown={startDrag("v")} title="Trascina per allargare o restringere il pannello" />
 
       <main>
-        <MapView airports={aeroGeo} navaids={navGeo} aeroShow={aeroShow} userPoints={dbGeo} userPointSel={dbSelPos} onSelectUserPoint={(layer, idx) => setDbSel({ layer, idx })} airportSel={airport ? { lat: airport.lat, lon: airport.lon } : null}
+        <MapView losAreas={losAreas} volumes={volumes} airports={aeroGeo} navaids={navGeo} aeroShow={aeroShow} userPoints={dbGeo} userPointSel={dbSelPos} onSelectUserPoint={(layer, idx) => setDbSel({ layer, idx })} airportSel={airport ? { lat: airport.lat, lon: airport.lon } : null}
           onSelectAirport={(id) => setAirport(aero?.airports.find((a) => a.id === id) ?? null)} terrain={effTerrain} sources={readySources} flights={views} activeId={active.id} threats={mission.threats} zones={mission.zones}
           points={mission.points} selectedPointId={selectedPointId} onMovePoint={(id, la, lo) => changePoint(id, { lat: la, lon: lo })} onSelectPoint={(id) => { setSelectedPointId(id); setTab("pts"); }}
           bullseye={mission.bullseye} unit={unit} magVarDeg={mission.magVarDeg} selectedId={selectedId} selectedZoneId={selectedZoneId} lockAll={lockAll} tool={tool}
@@ -494,7 +559,7 @@ export default function App() {
           {tab === "pts" && <PointsPanel points={mission.points} coordFormat={coordFormat} bullseye={mission.bullseye} magVarDeg={mission.magVarDeg} lockAll={lockAll}
             selectedId={selectedPointId} onSelect={setSelectedPointId} onChange={changePoint}
             onRemove={(id) => setMission((m) => ({ ...m, points: m.points.filter((t) => t.id !== id) }))} />}
-          {tab === "thz" && <ThreatsZonesPanel threats={mission.threats} zones={mission.zones} coordFormat={coordFormat} bullseye={mission.bullseye}
+          {tab === "thz" && <ThreatsZonesPanel losOn={losOn} losBusy={losBusy} losMsg={losMsg} onLos={toggleLos} threats={mission.threats} zones={mission.zones} coordFormat={coordFormat} bullseye={mission.bullseye}
             magVarDeg={mission.magVarDeg} lockAll={lockAll} selectedZoneId={selectedZoneId} onSelectZone={setSelectedZoneId} onThreat={changeThreat}
             onThreatRemove={(id) => setMission((m) => ({ ...m, threats: m.threats.filter((t) => t.id !== id) }))}
             onZone={changeZone} onZoneRemove={(id) => setMission((m) => ({ ...m, zones: m.zones.filter((z) => z.id !== id) }))} />}

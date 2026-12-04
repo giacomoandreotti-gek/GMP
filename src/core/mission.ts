@@ -71,7 +71,7 @@ export function newPoint(lat: number, lon: number, n: number, kind: PointKind = 
 }
 
 export function newZone(points: [number, number][], n: number, kind: ZoneKind = "restricted"): Zone {
-  return { id: newId("zn"), name: `ZONE${n}`, kind, points, locked: false };
+  return { id: newId("zn"), name: `ZONE${n}`, kind, points, locked: false, ...(kind === "roz" ? { maxAltFt: 10000 } : {}) };
 }
 
 export function defaultWeather(): Weather {
@@ -173,11 +173,14 @@ export function parseMission(json: string): Mission {
     threats: (Array.isArray(raw.threats) ? raw.threats : []).map((t: any, i: number): Threat => ({
       id: str(t?.id, newId("th")), name: str(t?.name, `THR${i + 1}`), kind: oneOf(t?.kind, THREAT_KINDS, "sam"),
       lat: num(t?.lat, 0), lon: num(t?.lon, 0), rangeNm: Math.max(0, num(t?.rangeNm, 20)), locked: t?.locked === true,
+      ...(Number.isFinite(t?.losAglFt) ? { losAglFt: Math.max(0, Math.min(90000, t.losAglFt)) } : {}),
+      ...(Number.isFinite(t?.ceilingFt) && t.ceilingFt > 0 ? { ceilingFt: Math.min(90000, t.ceilingFt) } : {}),
     })),
     zones: (Array.isArray(raw.zones) ? raw.zones : []).map((z: any, i: number): Zone => ({
       id: str(z?.id, newId("zn")), name: str(z?.name, `ZONE${i + 1}`), kind: oneOf(z?.kind, ZONE_KINDS, "restricted"),
       points: (Array.isArray(z?.points) ? z.points : []).filter((p: any) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).map((p: any) => [p[0], p[1]] as [number, number]),
       locked: z?.locked === true,
+      ...(Number.isFinite(z?.maxAltFt) && z.maxAltFt > 0 ? { maxAltFt: Math.min(90000, z.maxAltFt) } : {}),
     })).filter((z: Zone) => z.points.length >= 3),
     points: (Array.isArray(raw.points) ? raw.points : []).filter((t: any) => Number.isFinite(t?.lat) && Number.isFinite(t?.lon)).map((t: any, i: number): MapPoint => ({
       id: str(t?.id, newId("pt")), name: str(t?.name, `PT${i + 1}`), kind: oneOf(t?.kind, POINT_KINDS, "other"), lat: t.lat, lon: t.lon,

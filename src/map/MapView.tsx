@@ -26,6 +26,9 @@ interface Props {
   onMovePoint: (id: string, lat: number, lon: number) => void;
   onSelectPoint: (id: string) => void;
   zones: Zone[];
+  /** Area visibile (LOS) calcolata per alcune minacce, cupole e cilindri 3D (già in coordinate e quote pronte). */
+  losAreas: GeoJSON.FeatureCollection;
+  volumes: { domes: GeoJSON.FeatureCollection; rozs: GeoJSON.FeatureCollection };
   bullseye: Bullseye | null;
   unit: FuelUnit;
   magVarDeg: number;
@@ -160,8 +163,13 @@ export function MapView(p: Props) {
       for (const id of ["zones", "threats", "rings", "routes", "otherwps", "draft"]) m.addSource(id, { type: "geojson", data: EMPTY });
       m.addLayer({ id: "zones-fill", type: "fill", source: "zones", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.14 } });
       m.addLayer({ id: "zones-line", type: "line", source: "zones", paint: { "line-color": ["get", "color"], "line-width": ["case", ["get", "selected"], 4, 2], "line-dasharray": [3, 2] } });
-      m.addLayer({ id: "threats-fill", type: "fill", source: "threats", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.12 } });
-      m.addLayer({ id: "threats-line", type: "line", source: "threats", paint: { "line-color": ["get", "color"], "line-width": 2 } });
+      for (const id of ["los", "domes", "rozs"]) m.addSource(id, { type: "geojson", data: EMPTY });
+      m.addLayer({ id: "threats-fill", type: "fill", source: "threats", filter: ["!=", ["get", "los"], true], paint: { "fill-color": ["get", "color"], "fill-opacity": 0.12 } });
+      m.addLayer({ id: "los-fill", type: "fill", source: "los", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.26, "fill-antialias": false } });
+      m.addLayer({ id: "threats-line", type: "line", source: "threats", filter: ["!=", ["get", "los"], true], paint: { "line-color": ["get", "color"], "line-width": 2 } });
+      m.addLayer({ id: "threats-line-los", type: "line", source: "threats", filter: ["==", ["get", "los"], true], paint: { "line-color": ["get", "color"], "line-width": 1.2, "line-opacity": 0.6, "line-dasharray": [2, 3] } });
+      m.addLayer({ id: "domes-3d", type: "fill-extrusion", source: "domes", paint: { "fill-extrusion-color": ["get", "color"], "fill-extrusion-height": ["get", "h"], "fill-extrusion-base": ["get", "b"], "fill-extrusion-opacity": 0.2, "fill-extrusion-vertical-gradient": false } });
+      m.addLayer({ id: "rozs-3d", type: "fill-extrusion", source: "rozs", paint: { "fill-extrusion-color": ["get", "color"], "fill-extrusion-height": ["get", "h"], "fill-extrusion-base": ["get", "b"], "fill-extrusion-opacity": 0.4 } });
       m.addLayer({ id: "rings-line", type: "line", source: "rings", paint: { "line-color": "#ffffff", "line-opacity": 0.35, "line-width": 1, "line-dasharray": [2, 3] } });
       m.addLayer({ id: "routes-line", type: "line", source: "routes", paint: {
         "line-color": ["get", "color"], "line-width": ["case", ["get", "active"], 3.5, 2], "line-opacity": ["case", ["get", "active"], 1, 0.65] } });
@@ -309,8 +317,12 @@ export function MapView(p: Props) {
     }
     set("routes", routes); set("otherwps", others);
 
+    const losIds = new Set(q.losAreas.features.map((f) => f.properties?.id as string));
     set("threats", q.threats.map((t) => ({ ...poly(circlePolygon(t.lat, t.lon, t.rangeNm)),
-      properties: { color: THREAT_KINDS.find((k) => k.id === t.kind)!.color } })));
+      properties: { color: THREAT_KINDS.find((k) => k.id === t.kind)!.color, los: losIds.has(t.id) } })));
+    (m.getSource("los") as maplibregl.GeoJSONSource).setData(q.losAreas);
+    (m.getSource("domes") as maplibregl.GeoJSONSource).setData(q.volumes.domes);
+    (m.getSource("rozs") as maplibregl.GeoJSONSource).setData(q.volumes.rozs);
     set("zones", q.zones.filter((z) => z.points.length >= 3).map((z) => ({ ...poly([...z.points, z.points[0]].map(([la, lo]) => [lo, la] as [number, number])),
       properties: { id: z.id, selected: z.id === q.selectedZoneId, color: ZONE_KINDS.find((k) => k.id === z.kind)!.color } })));
     set("rings", q.bullseye ? [10, 20, 30, 40, 50, 60].map((r) => ({ type: "Feature" as const, properties: {},
@@ -397,7 +409,7 @@ export function MapView(p: Props) {
   }
 
   useEffect(() => { if (loaded.current) syncOverlays(); },
-    [p.flights, p.activeId, p.threats, p.zones, p.bullseye, p.zoneDraft, p.measure, p.selectedZoneId]); // eslint-disable-line react-hooks/exhaustive-deps
+    [p.flights, p.activeId, p.threats, p.zones, p.bullseye, p.zoneDraft, p.measure, p.selectedZoneId, p.losAreas, p.volumes]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (map.current) syncMarkers(); },
     [p.flights, p.activeId, p.threats, p.points, p.selectedPointId, p.zones, p.bullseye, p.selectedId, p.selectedZoneId, p.lockAll, p.unit, p.measure, p.magVarDeg]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -73,17 +73,20 @@ export const THREAT_KINDS: { id: ThreatKind; label: string; color: string }[] = 
   { id: "fighter", label: "Caccia / CAP nemica", color: "#d36bff" },
   { id: "other", label: "Altro", color: "#ffd24d" },
 ];
-export interface Threat { id: string; name: string; kind: ThreatKind; lat: number; lon: number; rangeNm: number; locked: boolean }
+/** losAglFt = quota del bersaglio per il calcolo del terreno (ft sopra il suolo); ceilingFt = tetto della cupola 3D (vuoto = pari al raggio, max 90.000 ft). */
+export interface Threat { id: string; name: string; kind: ThreatKind; lat: number; lon: number; rangeNm: number; locked: boolean; losAglFt?: number; ceilingFt?: number }
 
-export type ZoneKind = "restricted" | "ops" | "danger" | "other";
+export type ZoneKind = "restricted" | "ops" | "danger" | "roz" | "other";
 export const ZONE_KINDS: { id: ZoneKind; label: string; color: string }[] = [
   { id: "restricted", label: "Vietata", color: "#ff4d4d" },
   { id: "ops", label: "Operazioni", color: "#4cc3ff" },
   { id: "danger", label: "Pericolosa", color: "#ffb020" },
+  { id: "roz", label: "ROZ (JTAC)", color: "#3ddc84" },
   { id: "other", label: "Altro", color: "#9aa8b8" },
 ];
 /** points: coppie [lat, lon]. */
-export interface Zone { id: string; name: string; kind: ZoneKind; points: [number, number][]; locked: boolean }
+/** maxAltFt = altezza massima (ft MSL) del cilindro 3D; usata per le ROZ. */
+export interface Zone { id: string; name: string; kind: ZoneKind; points: [number, number][]; locked: boolean; maxAltFt?: number }
 
 /** Punti catalogati sulla mappa: navigazione, bersagli, intelligence... Ogni categoria ha simbolo e colore proprio. */
 export type PointKind = "nav" | "target" | "intel" | "tanker" | "base" | "hazard" | "other";
