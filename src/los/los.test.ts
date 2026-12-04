@@ -49,15 +49,18 @@ describe("LOS", () => {
     const R = 10 * NM;
     expect(domeHeightFt(R, 0, 90000)).toBeCloseTo(60761, -1);
     expect(domeHeightFt(R, R, 90000)).toBeCloseTo(0, 3);
-    expect(domeHeightFt(30 * NM, 0, 90000)).toBe(90000);
+    expect(domeHeightFt(30 * NM, 0, 90000)).toBe(90000); // vertice = tetto
     expect(domeHeightFt(30 * NM, 0, 20000)).toBe(20000);
+    // mezza sfera: zero sul bordo, nessun piano piatto in cima (a metà raggio è a √(1-0.25) del vertice)
+    expect(domeHeightFt(30 * NM, 15 * NM, 90000)).toBeCloseTo(90000 * Math.sqrt(0.75), 3);
+    expect(domeHeightFt(30 * NM, 30 * NM, 90000)).toBeCloseTo(0, 3);
     const sh = domeShells(R, 90000, 10);
     expect(sh).toHaveLength(10);
     expect(sh[0].topM).toBeGreaterThan(sh[9].topM);
   });
   it("volume d'ingaggio: dietro la cresta il fondo sale sopra il terreno, in pianura coincide col suolo", () => {
     const m = computeLos({ lat: LAT, lon: LON, rangeM: 30 * NM, elev: ridge });
-    const cells = domeCells(m, 90000, 60, 14);
+    const cells = domeCells(m, 90000, 60, 20);
     // celle a est oltre la cresta: fondo molto sopra il suolo; a ovest: fondo = suolo
     const nearest = (az: number, ringIdx: number) => cells.reduce((best, c) => {
       const [lo, la] = c.centre; const b = (Math.atan2((lo - LON) * Math.cos((la * Math.PI) / 180), la - LAT) * 180) / Math.PI;

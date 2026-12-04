@@ -105,12 +105,17 @@ export function visiblePolygons(m: LosModel, aglM: number): GeoJSON.Position[][]
   return polys;
 }
 
-/** Quota della cupola (ft sopra l'emettitore) alla distanza d (m): pari alla distanza, fino al tetto. */
+/**
+ * Quota della cupola (ft sopra l'emettitore) alla distanza d (m): mezza sfera con il vertice al centro
+ * (pari al raggio, al massimo `capFt`) che scende a zero sul bordo. Se il tetto è inferiore al raggio la sfera si schiaccia (semi-ellissoide).
+ */
 export function domeHeightFt(rangeM: number, dM: number, capFt: number): number {
-  const R = rangeM / FT, d = dM / FT;
-  return Math.min(Math.sqrt(Math.max(0, R * R - d * d)), capFt);
+  const R = rangeM / FT, apex = Math.min(R, capFt);
+  const x = Math.min(1, Math.max(0, dM / FT / R));
+  return apex * Math.sqrt(1 - x * x);
 }
 export const DOME_MAX_FT = 90000;
+export const DOME_RINGS = 20;
 export const domeCap = (ceilingFt: number | undefined) => Math.min(DOME_MAX_FT, ceilingFt && ceilingFt > 0 ? ceilingFt : DOME_MAX_FT);
 
 export interface DomeCell {
@@ -120,7 +125,7 @@ export interface DomeCell {
 }
 
 /** Profilo a gradini della cupola: per ogni anello distanza interna/esterna e quota della superficie (m sopra il sito). */
-export function domeShells(rangeM: number, capFt: number, rings = 14) {
+export function domeShells(rangeM: number, capFt: number, rings = DOME_RINGS) {
   const out: { r0: number; r1: number; topM: number; mid: number }[] = [];
   for (let i = 0; i < rings; i++) {
     const r0 = (rangeM * i) / rings, r1 = (rangeM * (i + 1)) / rings, mid = (r0 + r1) / 2;
@@ -142,7 +147,7 @@ export function floorAt(m: LosModel, a: number, k: number): number {
  * Celle (spicchio × anello) del volume d'ingaggio: dal limite inferiore imposto dal terreno
  * fino alla superficie della cupola. Le celle interamente sotto il terreno/ombra sono scartate.
  */
-export function domeCells(m: LosModel, capFt: number, sectors = 60, rings = 14): DomeCell[] {
+export function domeCells(m: LosModel, capFt: number, sectors = 60, rings = DOME_RINGS): DomeCell[] {
   const cells: DomeCell[] = [];
   const shells = domeShells(m.rangeM, capFt, rings);
   for (let s = 0; s < sectors; s++) {
