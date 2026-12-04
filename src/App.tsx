@@ -28,7 +28,7 @@ import { airportsGeoJson, navaidsGeoJson, type AeroDb, type Airport } from "./ae
 import { downloadOurAirports, loadCached, loadFromFolder } from "./aero/load";
 import { ExportMenu } from "./ui/ExportMenu";
 import { runExport, type ExportKind } from "./exporter";
-import { Dock, Flyout, type DockId } from "./ui/Dock";
+import { Dock, Flyout, LeftDock, type DockId } from "./ui/Dock";
 import { SourcesPanel, type SourceStatus } from "./ui/SourcesPanel";
 import { WaypointTable, bullseyeText } from "./ui/WaypointTable";
 import { FuelPanel } from "./ui/FuelPanel";
@@ -49,16 +49,17 @@ function initialMission(): Mission {
   } catch { /* parte da zero */ }
   return newMission();
 }
-interface Prefs { unit: FuelUnit; coordFormat: CoordFormat; lockAll: boolean; asideW: number; bottomH: number; terrain: TerrainPrefs }
+interface Prefs { unit: FuelUnit; coordFormat: CoordFormat; lockAll: boolean; asideW: number; asideOpen: boolean; bottomH: number; terrain: TerrainPrefs }
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 function initialPrefs(): Prefs {
-  const d: Prefs = { unit: "lb", coordFormat: "ddm", lockAll: false, asideW: 340, bottomH: 280, terrain: DEFAULT_TERRAIN };
+  const d: Prefs = { unit: "lb", coordFormat: "ddm", lockAll: false, asideW: 340, asideOpen: true, bottomH: 280, terrain: DEFAULT_TERRAIN };
   try {
     const p = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}");
     return {
       unit: p.unit === "kg" ? "kg" : "lb",
       coordFormat: ["dec", "dms", "ddm", "mgrs"].includes(p.coordFormat) ? p.coordFormat : "ddm",
       lockAll: p.lockAll === true,
+      asideOpen: p.asideOpen !== false,
       asideW: typeof p.asideW === "number" ? clamp(p.asideW, 240, 1000) : d.asideW,
       bottomH: typeof p.bottomH === "number" ? clamp(p.bottomH, 110, 700) : d.bottomH,
       terrain: {
@@ -109,7 +110,7 @@ export default function App() {
   const [tool, setTool] = useState<Tool>("none");
   const [zoneDraft, setZoneDraft] = useState<[number, number][]>([]);
   const [measure, setMeasure] = useState<[number, number][]>([]);
-  const [tab, setTab] = useState<"wp" | "fuel" | "time" | "thz" | "pts">("wp");
+  const [tab, setTab] = useState<"wp" | "fuel" | "time">("wp");
   const [fit, setFit] = useState<{ bounds: [number, number, number, number]; nonce: number } | null>(null);
   const [cursor, setCursor] = useState<[number, number] | null>(null);
   const [fileMsg, setFileMsg] = useState<string | null>(null);
@@ -186,7 +187,7 @@ export default function App() {
   const finishZone = useCallback(() => {
     if (zoneDraft.length < 3) return;
     setMission((m) => ({ ...m, zones: [...m.zones, newZone(zoneDraft, m.zones.length + 1)] }));
-    setZoneDraft([]); setTool("none"); setTab("thz");
+    setZoneDraft([]); setTool("none");
   }, [zoneDraft]);
   useEffect(() => { if (selectedZoneId && !mission.zones.some((z) => z.id === selectedZoneId)) setSelectedZoneId(null); }, [mission.zones, selectedZoneId]);
 
@@ -195,7 +196,7 @@ export default function App() {
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
     const move = (ev: PointerEvent) => setPrefs((p) => kind === "v"
-      ? { ...p, asideW: clamp(ev.clientX, 240, Math.min(1000, window.innerWidth - 320)) }
+      ? { ...p, asideW: clamp(ev.clientX - 68, 240, Math.min(1000, window.innerWidth - 460)) }
       : { ...p, bottomH: clamp(window.innerHeight - ev.clientY, 110, Math.round(window.innerHeight * 0.75)) });
     const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); };
     el.addEventListener("pointermove", move); el.addEventListener("pointerup", up);
@@ -209,8 +210,8 @@ export default function App() {
         const wp = newWaypoint(lat, lon, active.waypoints.length, active.waypoints.at(-1));
         setWps((w) => [...w, wp]); setSelectedId(wp.id); break;
       }
-      case "threat": setMission((m) => ({ ...m, threats: [...m.threats, newThreat(lat, lon, m.threats.length + 1)] })); setTab("thz"); break;
-      case "point": { const pt = newPoint(lat, lon, mission.points.length + 1, pointKind); setMission((m) => ({ ...m, points: [...m.points, pt] })); setSelectedPointId(pt.id); setTab("pts"); break; }
+      case "threat": setMission((m) => ({ ...m, threats: [...m.threats, newThreat(lat, lon, m.threats.length + 1)] })); break;
+      case "point": { const pt = newPoint(lat, lon, mission.points.length + 1, pointKind); setMission((m) => ({ ...m, points: [...m.points, pt] })); setSelectedPointId(pt.id); break; }
       case "zone": setZoneDraft((d) => [...d, [lat, lon]]); break;
       case "measure": setMeasure((m) => (m.length >= 2 ? [[lat, lon]] : [...m, [lat, lon]])); break;
       case "bullseye": patchMission({ bullseye: { name: "BULLSEYE", lat, lon, locked: false } }); setTool("none"); break;
@@ -438,7 +439,7 @@ export default function App() {
     const src = dbLayers.find((l) => l.id === layer)?.points[idx];
     if (!src) return;
     const pt = { ...newPoint(src.lat, src.lon, mission.points.length + 1, kind), name: src.name.slice(0, 24), notes: src.desc.slice(0, 120) };
-    setMission((m) => ({ ...m, points: [...m.points, pt] })); setSelectedPointId(pt.id); setTab("pts");
+    setMission((m) => ({ ...m, points: [...m.points, pt] })); setSelectedPointId(pt.id); setDock("points");
   };
   useEffect(() => { void loadCached().then((d) => { if (d) setAero(d); }); }, []);
   const runAero = async (job: () => Promise<AeroDb | null>) => {
@@ -476,7 +477,7 @@ export default function App() {
     onAddOnline, onAddOffline, onRemove: onRemoveSource, onMove: (id: string, d: -1 | 1) => setSources((l) => moveSource(l, id, d)),
     onPatch: (id: string, p: Partial<MapSource>) => setSources((l) => updateSource(l, id, p)), onFit: onFitSource };
   return (
-    <div className="app" style={{ "--aside-w": `${prefs.asideW}px`, "--bottom-h": `${prefs.bottomH}px` } as React.CSSProperties}>
+    <div className="app" style={{ "--aside-w": `${prefs.asideOpen ? prefs.asideW : 0}px`, "--vs-w": prefs.asideOpen ? "6px" : "0px", "--bottom-h": `${prefs.asideOpen ? prefs.bottomH : 0}px`, "--hs-h": prefs.asideOpen ? "6px" : "0px" } as React.CSSProperties}>
       <header>
         <b className="logo" title="Gek Mission Planner">GMP</b>
         <button onClick={() => { if (confirm("Scartare la missione corrente?")) { const m = newMission(); setMission(m); setActiveId(m.flights[0].id); setSelectedId(null); } }}>Nuova</button>
@@ -515,18 +516,20 @@ export default function App() {
       <input ref={fileInput} type="file" accept=".gmp,.json" hidden
         onChange={async (e) => { const f = e.target.files?.[0]; if (f) applyMissionText(await f.text()); e.target.value = ""; }} />
 
-      <aside>
+      <LeftDock open={prefs.asideOpen} onToggle={() => setPrefs((p) => ({ ...p, asideOpen: !p.asideOpen }))} />
+
+      <aside hidden={!prefs.asideOpen}>
+        <MissionPanel mission={mission} coordFormat={coordFormat} onFormat={(f) => setPrefs((p) => ({ ...p, coordFormat: f }))} onChange={patchMission} />
         <FlightPanel flights={mission.flights} activeId={active.id} unit={unit} onSelect={(id) => { setActiveId(id); setSelectedId(null); }}
           onAdd={addFlight} onDuplicate={duplicateFlight} onRemove={removeFlight} onChange={onFlightChange} />
-        <MissionPanel mission={mission} coordFormat={coordFormat} onFormat={(f) => setPrefs((p) => ({ ...p, coordFormat: f }))} onChange={patchMission} />
       </aside>
 
-      <div className="vsplit" onPointerDown={startDrag("v")} title="Trascina per allargare o restringere il pannello" />
+      <div className="vsplit" hidden={!prefs.asideOpen} onPointerDown={startDrag("v")} title="Trascina per allargare o restringere il pannello" />
 
       <main>
         <MapView losAreas={losAreas} volumes={volumes} airports={aeroGeo} navaids={navGeo} aeroShow={aeroShow} userPoints={dbGeo} userPointSel={dbSelPos} onSelectUserPoint={(layer, idx) => { setDbSel({ layer, idx }); setDock("pointdb"); }} airportSel={airport ? { lat: airport.lat, lon: airport.lon } : null}
           onSelectAirport={(id) => { setAirport(aero?.airports.find((a) => a.id === id) ?? null); if (id !== null) setDock("aero"); }} terrain={effTerrain} sources={readySources} flights={views} activeId={active.id} threats={mission.threats} zones={mission.zones}
-          points={mission.points} selectedPointId={selectedPointId} onMovePoint={(id, la, lo) => changePoint(id, { lat: la, lon: lo })} onSelectPoint={(id) => { setSelectedPointId(id); setTab("pts"); }}
+          points={mission.points} selectedPointId={selectedPointId} onMovePoint={(id, la, lo) => changePoint(id, { lat: la, lon: lo })} onSelectPoint={(id) => { setSelectedPointId(id); }}
           bullseye={mission.bullseye} unit={unit} magVarDeg={mission.magVarDeg} selectedId={selectedId} selectedZoneId={selectedZoneId} lockAll={lockAll} tool={tool}
           zoneDraft={zoneDraft} measure={measure} fitBounds={fit} onClick={onMapClick}
           onMoveWp={(id, la, lo) => changeWp(id, { lat: la, lon: lo })} onMoveThreat={(id, la, lo) => changeThreat(id, { lat: la, lon: lo })}
@@ -536,6 +539,13 @@ export default function App() {
         <div className="cursor">{curLabel}</div>
         {dock && (
           <Flyout id={dock} onClose={() => setDock(null)}>
+            {dock === "points" && <PointsPanel points={mission.points} coordFormat={coordFormat} bullseye={mission.bullseye} magVarDeg={mission.magVarDeg} lockAll={lockAll}
+            selectedId={selectedPointId} onSelect={setSelectedPointId} onChange={changePoint}
+            onRemove={(id) => setMission((m) => ({ ...m, points: m.points.filter((t) => t.id !== id) }))} />}
+            {dock === "threats" && <ThreatsZonesPanel losOn={losOn} losBusy={losBusy} losMsg={losMsg} onLos={toggleLos} threats={mission.threats} zones={mission.zones} coordFormat={coordFormat} bullseye={mission.bullseye}
+            magVarDeg={mission.magVarDeg} lockAll={lockAll} selectedZoneId={selectedZoneId} onSelectZone={setSelectedZoneId} onThreat={changeThreat}
+            onThreatRemove={(id) => setMission((m) => ({ ...m, threats: m.threats.filter((t) => t.id !== id) }))}
+            onZone={changeZone} onZoneRemove={(id) => setMission((m) => ({ ...m, zones: m.zones.filter((z) => z.id !== id) }))} />}
             {dock === "bullseye" && <BullseyePanel mission={mission} coordFormat={coordFormat} onChange={patchMission} lockAll={lockAll}
               onPlaceBullseye={() => { chooseTool("bullseye"); setDock(null); }} />}
             {dock === "weather" && (<>
@@ -553,17 +563,15 @@ export default function App() {
           </Flyout>
         )}
       </main>
-      <Dock open={dock} onToggle={toggleDock} />
+      <Dock open={dock} onToggle={toggleDock} counts={{ points: mission.points.length, threats: mission.threats.length + mission.zones.length }} />
 
-      <div className="hsplit" onPointerDown={startDrag("h")} title="Trascina per ridimensionare la tabella in basso" />
+      <div className="hsplit" hidden={!prefs.asideOpen} onPointerDown={startDrag("h")} title="Trascina per ridimensionare la tabella in basso" />
 
-      <section className="bottom">
+      <section className="bottom" hidden={!prefs.asideOpen}>
         <div className="tabs">
           <button className={tab === "wp" ? "active" : ""} onClick={() => setTab("wp")}>Waypoint ({active.waypoints.length})</button>
           <button className={tab === "fuel" ? "active" : ""} onClick={() => setTab("fuel")}>Carburante</button>
           <button className={tab === "time" ? "active" : ""} onClick={() => setTab("time")}>Tempi</button>
-          <button className={tab === "pts" ? "active" : ""} onClick={() => setTab("pts")}>Punti ({mission.points.length})</button>
-          <button className={tab === "thz" ? "active" : ""} onClick={() => setTab("thz")}>Minacce e zone ({mission.threats.length + mission.zones.length})</button>
           {warnCount > 0 && <span className="badge warn" title="Avvisi sul carburante">⚠ {warnCount}</span>}
           <span className="grow" />
           <span className="tabinfo"><span className="swatch" style={{ background: active.color }} />{active.callsign}</span>
@@ -573,13 +581,6 @@ export default function App() {
             magVarDeg={mission.magVarDeg} lockAll={lockAll} onSelect={setSelectedId} onChange={changeWp} onMove={reorderWp} onRemove={removeWp} />}
           {tab === "fuel" && <FuelPanel waypoints={active.waypoints} plan={activeView.plan} unit={unit} magVarDeg={mission.magVarDeg} />}
           {tab === "time" && <TimingPanel rows={timed} activeId={active.id} />}
-          {tab === "pts" && <PointsPanel points={mission.points} coordFormat={coordFormat} bullseye={mission.bullseye} magVarDeg={mission.magVarDeg} lockAll={lockAll}
-            selectedId={selectedPointId} onSelect={setSelectedPointId} onChange={changePoint}
-            onRemove={(id) => setMission((m) => ({ ...m, points: m.points.filter((t) => t.id !== id) }))} />}
-          {tab === "thz" && <ThreatsZonesPanel losOn={losOn} losBusy={losBusy} losMsg={losMsg} onLos={toggleLos} threats={mission.threats} zones={mission.zones} coordFormat={coordFormat} bullseye={mission.bullseye}
-            magVarDeg={mission.magVarDeg} lockAll={lockAll} selectedZoneId={selectedZoneId} onSelectZone={setSelectedZoneId} onThreat={changeThreat}
-            onThreatRemove={(id) => setMission((m) => ({ ...m, threats: m.threats.filter((t) => t.id !== id) }))}
-            onZone={changeZone} onZoneRemove={(id) => setMission((m) => ({ ...m, zones: m.zones.filter((z) => z.id !== id) }))} />}
         </div>
       </section>
     </div>

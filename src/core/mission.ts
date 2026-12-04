@@ -1,3 +1,4 @@
+import { DEFAULT_ZONE_OPACITY } from "./types";
 import type { Bullseye, DcsLink, Flight, MapPoint, Mission, PointKind, Radio, Threat, ThreatKind, Waypoint, Weather, WpKind, Zone, ZoneKind } from "./types";
 import { DEFAULT_AIRCRAFT_ID, getAircraft } from "./aircraft";
 import { POINT_KINDS, THREAT_KINDS, WP_KINDS, ZONE_KINDS } from "./types";
@@ -71,7 +72,7 @@ export function newPoint(lat: number, lon: number, n: number, kind: PointKind = 
 }
 
 export function newZone(points: [number, number][], n: number, kind: ZoneKind = "restricted"): Zone {
-  return { id: newId("zn"), name: `ZONE${n}`, kind, points, locked: false, ...(kind === "roz" ? { maxAltFt: 10000 } : {}) };
+  return { id: newId("zn"), name: `ZONE${n}`, kind, points, locked: false, opacity: DEFAULT_ZONE_OPACITY, ...(kind === "roz" ? { maxAltFt: 10000 } : {}) };
 }
 
 export function defaultWeather(): Weather {
@@ -173,6 +174,7 @@ export function parseMission(json: string): Mission {
     threats: (Array.isArray(raw.threats) ? raw.threats : []).map((t: any, i: number): Threat => ({
       id: str(t?.id, newId("th")), name: str(t?.name, `THR${i + 1}`), kind: oneOf(t?.kind, THREAT_KINDS, "sam"),
       lat: num(t?.lat, 0), lon: num(t?.lon, 0), rangeNm: Math.max(0, num(t?.rangeNm, 20)), locked: t?.locked === true,
+      ...(Number.isFinite(t?.opacity) ? { opacity: Math.max(0.05, Math.min(1, t.opacity)) } : {}),
       ...(Number.isFinite(t?.losAglFt) ? { losAglFt: Math.max(0, Math.min(90000, t.losAglFt)) } : {}),
       ...(Number.isFinite(t?.ceilingFt) && t.ceilingFt > 0 ? { ceilingFt: Math.min(90000, t.ceilingFt) } : {}),
     })),
@@ -180,6 +182,7 @@ export function parseMission(json: string): Mission {
       id: str(z?.id, newId("zn")), name: str(z?.name, `ZONE${i + 1}`), kind: oneOf(z?.kind, ZONE_KINDS, "restricted"),
       points: (Array.isArray(z?.points) ? z.points : []).filter((p: any) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])).map((p: any) => [p[0], p[1]] as [number, number]),
       locked: z?.locked === true,
+      opacity: Number.isFinite(z?.opacity) ? Math.max(0.05, Math.min(1, z.opacity)) : DEFAULT_ZONE_OPACITY,
       ...(Number.isFinite(z?.maxAltFt) && z.maxAltFt > 0 ? { maxAltFt: Math.min(90000, z.maxAltFt) } : {}),
     })).filter((z: Zone) => z.points.length >= 3),
     points: (Array.isArray(raw.points) ? raw.points : []).filter((t: any) => Number.isFinite(t?.lat) && Number.isFinite(t?.lon)).map((t: any, i: number): MapPoint => ({

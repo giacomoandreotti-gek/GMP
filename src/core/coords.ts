@@ -4,7 +4,7 @@ export type CoordFormat = "dec" | "dms" | "ddm" | "mgrs";
 export const COORD_FORMATS: { id: CoordFormat; label: string }[] = [
   { id: "dec", label: "Decimali" },
   { id: "dms", label: "Gradi-primi-secondi" },
-  { id: "ddm", label: "Gradi e primi (DCS)" },
+  { id: "ddm", label: "Gradi e primi" },
   { id: "mgrs", label: "MGRS" },
 ];
 

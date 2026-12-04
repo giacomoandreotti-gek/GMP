@@ -1,6 +1,6 @@
 /** Geometrie GeoJSON per la mappa: area visibile 2D delle minacce, cupole 3D e cilindri delle ROZ. */
 import type { Threat, Zone } from "../core/types";
-import { THREAT_KINDS, ZONE_KINDS } from "../core/types";
+import { DEFAULT_THREAT_OPACITY, THREAT_KINDS, ZONE_KINDS } from "../core/types";
 import { destM, domeCap, domeCells, domeShells, FT, NM, visiblePolygons, type LosModel } from "./los";
 
 export const losKey = (t: Threat, mode: string) => [t.lat, t.lon, t.rangeNm, t.losAglFt ?? DEFAULT_AGL_FT, mode].join("|");
@@ -9,7 +9,7 @@ const threatColor = (t: Threat) => THREAT_KINDS.find((k) => k.id === t.kind)!.co
 
 /** Area in cui la minaccia vede un bersaglio alla quota AGL scelta (spicchi di terreno non oscurato). */
 export function losAreaFeature(t: Threat, m: LosModel): GeoJSON.Feature {
-  return { type: "Feature", properties: { id: t.id, color: threatColor(t) },
+  return { type: "Feature", properties: { id: t.id, color: threatColor(t), op: t.opacity ?? DEFAULT_THREAT_OPACITY },
     geometry: { type: "MultiPolygon", coordinates: visiblePolygons(m, (t.losAglFt ?? DEFAULT_AGL_FT) * FT) } };
 }
 

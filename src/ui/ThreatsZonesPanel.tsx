@@ -1,5 +1,5 @@
 import type { Bullseye, Threat, Zone } from "../core/types";
-import { THREAT_KINDS, ZONE_KINDS, type ThreatKind, type ZoneKind } from "../core/types";
+import { DEFAULT_THREAT_OPACITY, DEFAULT_ZONE_OPACITY, THREAT_KINDS, ZONE_KINDS, type ThreatKind, type ZoneKind } from "../core/types";
 import type { CoordFormat } from "../core/coords";
 import { CoordInput } from "./CoordInput";
 import { LockButton, Num } from "./fields";
@@ -13,6 +13,14 @@ interface Props {
   onZone: (id: string, patch: Partial<Zone>) => void; onZoneRemove: (id: string) => void;
 }
 
+function Opacity({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  return (<>
+    <input className="opa" type="range" min={5} max={100} step={5} value={Math.round(value * 100)} title="Opacità del riempimento sulla mappa"
+      onChange={(e) => onChange(Number(e.target.value) / 100)} />
+    <span className="opav">{Math.round(value * 100)}%</span>
+  </>);
+}
+
 export function ThreatsZonesPanel(p: Props) {
   return (
     <div className="timing">
@@ -21,7 +29,7 @@ export function ThreatsZonesPanel(p: Props) {
         {p.losMsg && <div className="hint">{p.losMsg}</div>}
         {p.threats.length === 0 ? <div className="empty">Nessuna minaccia. Usa <b>＋ Minaccia</b> nella barra e fai clic sulla mappa.</div> : (
           <table className="grid">
-            <thead><tr><th></th><th>Nome</th><th>Tipo</th><th>Coordinate</th><th>Raggio nm</th><th title="Quota del bersaglio per il calcolo del terreno (ft sopra il suolo)">LOS ft AGL</th><th title="Tetto della cupola 3D; vuoto = pari al raggio, max 90.000 ft">Tetto ft</th><th>Terreno</th><th>{p.bullseye?.name ?? "Bullseye"}</th><th></th></tr></thead>
+            <thead><tr><th></th><th>Nome</th><th>Tipo</th><th>Coordinate</th><th>Raggio nm</th><th title="Quota del bersaglio per il calcolo del terreno (ft sopra il suolo)">LOS ft AGL</th><th title="Tetto della cupola 3D; vuoto = pari al raggio, max 90.000 ft">Tetto ft</th><th>Terreno</th><th>Opacità</th><th>{p.bullseye?.name ?? "Bullseye"}</th><th></th></tr></thead>
             <tbody>
               {p.threats.map((t) => (
                 <tr key={t.id}>
@@ -35,6 +43,7 @@ export function ThreatsZonesPanel(p: Props) {
                   <td><Num w={70} step={1000} min={0} max={90000} value={t.ceilingFt ?? 0} onChange={(v) => p.onThreat(t.id, { ceilingFt: v > 0 ? Math.min(90000, v) : undefined })} /></td>
                   <td><button className={p.losOn[t.id] ? "active" : ""} disabled={!!p.losBusy} title="Calcola il raggio reale tenendo conto dell'ostruzione del terreno (LOS); di nuovo per tornare al cerchio completo"
                     onClick={() => p.onLos(t.id, !p.losOn[t.id])}>{p.losBusy === t.id ? "…" : p.losOn[t.id] ? "⛰ LOS ✓" : "⛰ LOS"}</button></td>
+                  <td style={{ whiteSpace: "nowrap" }}><Opacity value={t.opacity ?? DEFAULT_THREAT_OPACITY} onChange={(v) => p.onThreat(t.id, { opacity: v })} /></td>
                   <td className="mono">{bullseyeText(p.bullseye, t.lat, t.lon, p.magVarDeg)}</td>
                   <td><button onClick={() => p.onThreatRemove(t.id)}>✕</button></td>
                 </tr>
@@ -49,7 +58,7 @@ export function ThreatsZonesPanel(p: Props) {
         {p.zones.length > 0 && <div className="hint">Seleziona una zona (clic sulla mappa o sulla riga) per modificarla: trascina i quadrati dei vertici, clic sui «+» per aggiungerne, tasto destro su un vertice per toglierlo, ✥ per spostarla tutta.</div>}
         {p.zones.length > 0 && (
           <table className="grid">
-            <thead><tr><th></th><th>Nome</th><th>Tipo</th><th>Vertici</th><th title="Altezza massima del cilindro 3D (ft MSL), solo ROZ">Quota max ft</th><th></th></tr></thead>
+            <thead><tr><th></th><th>Nome</th><th>Tipo</th><th>Vertici</th><th title="Altezza massima del cilindro 3D (ft MSL), solo ROZ">Quota max ft</th><th>Opacità</th><th></th></tr></thead>
             <tbody>
               {p.zones.map((z) => (
                 <tr key={z.id} className={z.id === p.selectedZoneId ? "selzone" : ""} onClick={() => p.onSelectZone(z.id === p.selectedZoneId ? null : z.id)}>
@@ -59,6 +68,7 @@ export function ThreatsZonesPanel(p: Props) {
                     {ZONE_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</select></td>
                   <td>{z.points.length}</td>
                   <td onClick={(e) => e.stopPropagation()}>{z.kind === "roz" ? <Num w={70} step={500} min={0} max={90000} value={z.maxAltFt ?? 10000} onChange={(v) => p.onZone(z.id, { maxAltFt: Math.max(0, v) })} /> : <span className="muted">—</span>}</td>
+                  <td style={{ whiteSpace: "nowrap" }} onClick={(e) => e.stopPropagation()}><Opacity value={z.opacity ?? DEFAULT_ZONE_OPACITY} onChange={(v) => p.onZone(z.id, { opacity: v })} /></td>
                   <td><button onClick={(e) => { e.stopPropagation(); p.onZoneRemove(z.id); }}>✕</button></td>
                 </tr>
               ))}

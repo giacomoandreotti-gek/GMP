@@ -74,7 +74,8 @@ export const THREAT_KINDS: { id: ThreatKind; label: string; color: string }[] = 
   { id: "other", label: "Altro", color: "#ffd24d" },
 ];
 /** losAglFt = quota del bersaglio per il calcolo del terreno (ft sopra il suolo); ceilingFt = tetto della cupola 3D (vuoto = pari al raggio, max 90.000 ft). */
-export interface Threat { id: string; name: string; kind: ThreatKind; lat: number; lon: number; rangeNm: number; locked: boolean; losAglFt?: number; ceilingFt?: number }
+/** opacity = trasparenza del riempimento sulla mappa (0.05–1); default minacce 0.25, zone 0.5. */
+export interface Threat { id: string; name: string; kind: ThreatKind; lat: number; lon: number; rangeNm: number; locked: boolean; losAglFt?: number; ceilingFt?: number; opacity?: number }
 
 export type ZoneKind = "restricted" | "ops" | "danger" | "roz" | "other";
 export const ZONE_KINDS: { id: ZoneKind; label: string; color: string }[] = [
@@ -86,7 +87,7 @@ export const ZONE_KINDS: { id: ZoneKind; label: string; color: string }[] = [
 ];
 /** points: coppie [lat, lon]. */
 /** maxAltFt = altezza massima (ft MSL) del cilindro 3D; usata per le ROZ. */
-export interface Zone { id: string; name: string; kind: ZoneKind; points: [number, number][]; locked: boolean; maxAltFt?: number }
+export interface Zone { id: string; name: string; kind: ZoneKind; points: [number, number][]; locked: boolean; maxAltFt?: number; opacity?: number }
 
 /** Punti catalogati sulla mappa: navigazione, bersagli, intelligence... Ogni categoria ha simbolo e colore proprio. */
 export type PointKind = "nav" | "target" | "intel" | "tanker" | "base" | "hazard" | "other";
@@ -213,3 +214,6 @@ export interface AircraftProfile {
   /** Moltiplicatore globale per tarare il modello sui voli di prova. */
   calibration: number;
 }
+
+export const DEFAULT_THREAT_OPACITY = 0.25;
+export const DEFAULT_ZONE_OPACITY = 0.5;

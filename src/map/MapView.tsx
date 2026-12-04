@@ -3,7 +3,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { Bullseye, Flight, FuelPlan, FuelUnit, MapPoint, Threat, Zone } from "../core/types";
 import { pointColor, pointSvg } from "./pointIcon";
-import { THREAT_KINDS, ZONE_KINDS } from "../core/types";
+import { DEFAULT_THREAT_OPACITY, DEFAULT_ZONE_OPACITY, THREAT_KINDS, ZONE_KINDS } from "../core/types";
 import { circlePolygon, distanceNm, greatCircleLine, initialBearing } from "../core/geo";
 import type { MapSource } from "./sources";
 import { fmtFuel } from "../ui/format";
@@ -161,11 +161,11 @@ export function MapView(p: Props) {
     m.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-right");
     m.on("load", () => {
       for (const id of ["zones", "threats", "rings", "routes", "otherwps", "draft"]) m.addSource(id, { type: "geojson", data: EMPTY });
-      m.addLayer({ id: "zones-fill", type: "fill", source: "zones", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.14 } });
+      m.addLayer({ id: "zones-fill", type: "fill", source: "zones", paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "op"] } });
       m.addLayer({ id: "zones-line", type: "line", source: "zones", paint: { "line-color": ["get", "color"], "line-width": ["case", ["get", "selected"], 4, 2], "line-dasharray": [3, 2] } });
       for (const id of ["los", "domes", "rozs"]) m.addSource(id, { type: "geojson", data: EMPTY });
-      m.addLayer({ id: "threats-fill", type: "fill", source: "threats", filter: ["!=", ["get", "los"], true], paint: { "fill-color": ["get", "color"], "fill-opacity": 0.12 } });
-      m.addLayer({ id: "los-fill", type: "fill", source: "los", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.26, "fill-antialias": false } });
+      m.addLayer({ id: "threats-fill", type: "fill", source: "threats", filter: ["!=", ["get", "los"], true], paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "op"] } });
+      m.addLayer({ id: "los-fill", type: "fill", source: "los", paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "op"], "fill-antialias": false } });
       m.addLayer({ id: "threats-line", type: "line", source: "threats", filter: ["!=", ["get", "los"], true], paint: { "line-color": ["get", "color"], "line-width": 2 } });
       m.addLayer({ id: "threats-line-los", type: "line", source: "threats", filter: ["==", ["get", "los"], true], paint: { "line-color": ["get", "color"], "line-width": 1.2, "line-opacity": 0.6, "line-dasharray": [2, 3] } });
       m.addLayer({ id: "domes-3d", type: "fill-extrusion", source: "domes", paint: { "fill-extrusion-color": ["get", "color"], "fill-extrusion-height": ["get", "h"], "fill-extrusion-base": ["get", "b"], "fill-extrusion-opacity": 0.2, "fill-extrusion-vertical-gradient": false } });
@@ -319,12 +319,12 @@ export function MapView(p: Props) {
 
     const losIds = new Set(q.losAreas.features.map((f) => f.properties?.id as string));
     set("threats", q.threats.map((t) => ({ ...poly(circlePolygon(t.lat, t.lon, t.rangeNm)),
-      properties: { color: THREAT_KINDS.find((k) => k.id === t.kind)!.color, los: losIds.has(t.id) } })));
+      properties: { color: THREAT_KINDS.find((k) => k.id === t.kind)!.color, los: losIds.has(t.id), op: t.opacity ?? DEFAULT_THREAT_OPACITY } })));
     (m.getSource("los") as maplibregl.GeoJSONSource).setData(q.losAreas);
     (m.getSource("domes") as maplibregl.GeoJSONSource).setData(q.volumes.domes);
     (m.getSource("rozs") as maplibregl.GeoJSONSource).setData(q.volumes.rozs);
     set("zones", q.zones.filter((z) => z.points.length >= 3).map((z) => ({ ...poly([...z.points, z.points[0]].map(([la, lo]) => [lo, la] as [number, number])),
-      properties: { id: z.id, selected: z.id === q.selectedZoneId, color: ZONE_KINDS.find((k) => k.id === z.kind)!.color } })));
+      properties: { id: z.id, op: z.opacity ?? DEFAULT_ZONE_OPACITY, selected: z.id === q.selectedZoneId, color: ZONE_KINDS.find((k) => k.id === z.kind)!.color } })));
     set("rings", q.bullseye ? [10, 20, 30, 40, 50, 60].map((r) => ({ type: "Feature" as const, properties: {},
       geometry: { type: "LineString" as const, coordinates: circlePolygon(q.bullseye!.lat, q.bullseye!.lon, r, 90) } })) : []);
 
@@ -351,7 +351,9 @@ export function MapView(p: Props) {
         items.push({
           key: `wp:${w.id}`, lng: w.lon, lat: w.lat, draggable: !lk,
           className: `wp-marker ${lk ? "locked" : ""} ${w.id === q.selectedId ? "sel" : ""} ${fuel ? "st-" + fuel.status : ""}`,
-          html: `<span class="dot k-${w.kind}" style="background:${active.flight.color}">${i + 1}</span><span class="lbl">${lk ? "🔒 " : ""}${esc(w.name)}${fuel ? `<br>${fuel.status === "empty" ? "VUOTO" : `${fmtFuel(fuel.fuelRemainingLb, q.unit)} ${q.unit}`}` : ""}</span>`,
+          html: `${w.kind === "target"
+            ? `<span class="dot k-target"><svg viewBox="0 0 22 22"><polygon points="11,1.5 21,20 1,20" fill="${active.flight.color}" stroke="#1b1300" stroke-width="2" stroke-linejoin="round"/></svg><b>${i + 1}</b></span>`
+            : `<span class="dot k-${w.kind}" style="background:${active.flight.color}">${i + 1}</span>`}<span class="lbl">${lk ? "🔒 " : ""}${esc(w.name)}${fuel ? `<br>${fuel.status === "empty" ? "VUOTO" : `${fmtFuel(fuel.fuelRemainingLb, q.unit)} ${q.unit}`}` : ""}</span>`,
           onDragEnd: (la, lo) => cb.current.onMoveWp(w.id, la, lo), onClick: () => cb.current.onSelectWp(w.id),
         });
       });
