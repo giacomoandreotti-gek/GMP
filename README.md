@@ -36,6 +36,9 @@ GMP è sviluppato da zero (non deriva da CombatFlite).
 - **＋ Zona**: «Chiudi zona» per un poligono, «Termina come linea» per una linea aperta (es. FLOT).
 - Dock destro **Disegno**: frecce, linee, cerchi, rettangoli e testi con colore/spessore; elenco con modifica ed eliminazione.
 
+## Finestre staccabili
+Ogni tool del dock destro ha **⧉ Stacca**: si apre in una finestra di sistema separata, ridimensionabile e spostabile su un altro monitor, sempre collegata alla missione (le modifiche sono immediate). **⇲ Riattacca** nella finestra, oppure un clic sull'icona del tool nel dock (segnata con ⧉), lo riporta com'era; chiudere la finestra la chiude soltanto.
+
 ## Sviluppo
 Servono Node 20+ e Rust stabile. Su Windows anche "Microsoft C++ Build Tools" e WebView2 (già presente in Win 10/11).
 

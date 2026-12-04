@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { DASH_STYLES } from "../core/types";
+import { flightTimes, fmtClock } from "../core/timing";
 import type { Bullseye, Drawing, Flight, FuelPlan, FuelUnit, MapPoint, Threat, Zone } from "../core/types";
 import { drawingFeatures } from "../draw/shapes";
 import { pointColor, pointSvg } from "./pointIcon";
@@ -409,16 +410,18 @@ export function MapView(p: Props) {
     const q = cb.current;
     const items: MarkerItem[] = [];
     const active = q.flights.find((f) => f.flight.id === q.activeId);
+    const times = active ? flightTimes(active.flight, active.plan) : null;
     if (active) {
       active.flight.waypoints.forEach((w, i) => {
         const fuel = active.plan.perWaypoint.find((x) => x.id === w.id);
+        const zt = times?.clock.get(w.id);
         const lk = q.lockAll || w.locked;
         items.push({
           key: `wp:${w.id}`, lng: w.lon, lat: w.lat, draggable: !lk,
           className: `wp-marker ${lk ? "locked" : ""} ${w.id === q.selectedId ? "sel" : ""} ${fuel ? "st-" + fuel.status : ""}`,
           html: `${w.kind === "target"
             ? `<span class="dot k-target"><svg viewBox="0 0 22 22"><polygon points="11,1.5 21,20 1,20" fill="${active.flight.color}" stroke="#1b1300" stroke-width="2" stroke-linejoin="round"/></svg><b>${i + 1}</b></span>`
-            : `<span class="dot k-${w.kind}" style="background:${active.flight.color}">${i + 1}</span>`}<span class="lbl">${esc(w.name)}${fuel ? `<br>${fuel.status === "empty" ? "VUOTO" : `${fmtFuel(fuel.fuelRemainingLb, q.unit)} ${q.unit}`}` : ""}</span>`,
+            : `<span class="dot k-${w.kind}" style="background:${active.flight.color}">${i + 1}</span>`}<span class="lbl">${esc(w.name)}${zt !== undefined ? `<br><span class="zt">${fmtClock(zt)}</span>` : ""}${fuel ? `<br>${fuel.status === "empty" ? "VUOTO" : `${fmtFuel(fuel.fuelRemainingLb, q.unit)} ${q.unit}`}` : ""}</span>`,
           onDragEnd: (la, lo) => cb.current.onMoveWp(w.id, la, lo), onClick: () => cb.current.onSelectWp(w.id), onDblClick: () => cb.current.onOpen("wp", w.id), onContext: (ev) => cb.current.onContextMenu("wp", w.id, ev.clientX, ev.clientY),
         });
       });

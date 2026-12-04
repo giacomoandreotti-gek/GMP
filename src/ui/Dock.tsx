@@ -18,10 +18,10 @@ export const DOCK_ITEMS: { id: DockId; label: string; icon: ReactNode; tool?: bo
 ];
 
 /** Colonna di icone a destra, in stile Photoshop: un clic apre la finestra relativa, un secondo la chiude. */
-export function Dock({ open, onToggle, counts, measuring, onMeasure, drawing }: { open: DockId | null; onToggle: (id: DockId) => void; counts?: Partial<Record<DockId, number>>; measuring?: boolean; onMeasure?: () => void; drawing?: boolean }) {
+export function Dock({ open, onToggle, counts, measuring, onMeasure, drawing, detached }: { open: DockId | null; onToggle: (id: DockId) => void; counts?: Partial<Record<DockId, number>>; measuring?: boolean; onMeasure?: () => void; drawing?: boolean; detached?: Partial<Record<DockId, boolean>> }) {
   const item = (d: (typeof DOCK_ITEMS)[number]) => (
-    <button key={d.id} className={`dockbtn ${open === d.id || (d.id === "draw" && drawing) ? "active" : ""}`} data-dock={d.id} title={d.label} onClick={() => onToggle(d.id)}>
-      {d.icon}<span>{d.label}</span>{!!counts?.[d.id] && <i className="dockcount">{counts[d.id]}</i>}
+    <button key={d.id} className={`dockbtn ${open === d.id || (d.id === "draw" && drawing) ? "active" : ""} ${detached?.[d.id] ? "detached" : ""}`} data-dock={d.id} title={detached?.[d.id] ? `${d.label} — in finestra separata (clic per riattaccare)` : d.label} onClick={() => onToggle(d.id)}>
+      {d.icon}<span>{d.label}</span>{!!counts?.[d.id] && <i className="dockcount">{counts[d.id]}</i>}{detached?.[d.id] && <i className="dockdet">⧉</i>}
     </button>
   );
   return (
@@ -38,11 +38,14 @@ export function Dock({ open, onToggle, counts, measuring, onMeasure, drawing }: 
   );
 }
 
-export function Flyout({ id, onClose, children }: { id: DockId; onClose: () => void; children: ReactNode }) {
+export function Flyout({ id, onClose, onDetach, onAttach, children }: { id: DockId; onClose?: () => void; onDetach?: () => void; onAttach?: () => void; children: ReactNode }) {
   const item = DOCK_ITEMS.find((d) => d.id === id)!;
   return (
-    <section className={`flyout ${id === "points" || id === "threats" ? "wide" : ""}`} data-flyout={id}>
-      <div className="flyouthead"><span className="flyouticon">{item.icon}</span><b>{item.label}</b><span className="grow" /><button onClick={onClose} title="Chiudi (Esc)">✕</button></div>
+    <section className={`flyout ${id === "points" || id === "threats" ? "wide" : ""} ${onAttach ? "detached" : ""}`} data-flyout={id}>
+      <div className="flyouthead"><span className="flyouticon">{item.icon}</span><b>{item.label}</b><span className="grow" />
+        {onDetach && <button onClick={onDetach} title="Stacca in una finestra separata (spostabile su un altro monitor)" data-detach={id}>⧉ Stacca</button>}
+        {onAttach && <button onClick={onAttach} title="Riattacca al pannello dei tool" data-attach={id}>⇲ Riattacca</button>}
+        {onClose && <button onClick={onClose} title="Chiudi (Esc)">✕</button>}</div>
       <div className="flyoutbody">{children}</div>
     </section>
   );

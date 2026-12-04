@@ -30,13 +30,14 @@ import { airportsGeoJson, navaidsGeoJson, type AeroDb, type Airport } from "./ae
 import { downloadOurAirports, loadCached, loadFromFolder } from "./aero/load";
 import { ExportMenu } from "./ui/ExportMenu";
 import { runExport, type ExportKind } from "./exporter";
-import { Dock, Flyout, LeftDock, type DockId } from "./ui/Dock";
+import { DOCK_ITEMS, Dock, Flyout, LeftDock, type DockId } from "./ui/Dock";
 import { SourcesPanel, type SourceStatus } from "./ui/SourcesPanel";
 import { WaypointTable, bullseyeText } from "./ui/WaypointTable";
 import { FuelPanel } from "./ui/FuelPanel";
 import { BullseyePanel, MissionPanel, WindPanel } from "./ui/MissionPanel";
 import { FlightPanel } from "./ui/FlightPanel";
 import { TimingPanel } from "./ui/TimingPanel";
+import { PopupWindow } from "./ui/PopupWindow";
 import { ContextMenu, type CtxInfo } from "./ui/ContextMenu";
 import type { SortMode } from "./ui/KindFilter";
 import { PointsPanel } from "./ui/PointsPanel";
@@ -437,7 +438,19 @@ export default function App() {
     if (k === "wp") { setPrefs((p) => ({ ...p, asideOpen: true })); setDock(null); }
     else setDock(({ threat: "threats", zone: "threats", point: "points", bullseye: "bullseye", drawing: "draw" } as const)[k]);
   };
-  const toggleDock = (id: DockId) => setDock((d) => (d === id ? null : id));
+  /** Finestre di sistema separate (una per tool staccato). */
+  const [wins, setWins] = useState<Partial<Record<DockId, Window>>>({});
+  const detachPanel = (id: DockId) => {
+    const wide = id === "points" || id === "threats";
+    const w = window.open("", `gmps-panel-${id}`, `popup=yes,width=${wide ? 1000 : 440},height=${wide ? 640 : 760},left=${Math.max(0, window.screenX + 80)},top=${Math.max(0, window.screenY + 80)}`);
+    if (!w) { setFileMsg("Impossibile aprire la finestra separata (bloccata dal sistema)."); return; }
+    w.focus();
+    setWins((p) => ({ ...p, [id]: w })); setDock((d) => (d === id ? null : d));
+  };
+  const forgetWin = (id: DockId) => setWins((p) => { const n = { ...p }; delete n[id]; return n; });
+  const attach = (id: DockId) => { try { wins[id]?.close(); } catch { /* già chiusa */ } forgetWin(id); setDock(id); };
+  useEffect(() => { const close = () => Object.values(wins).forEach((w) => { try { w?.close(); } catch { /* ok */ } }); window.addEventListener("beforeunload", close); return () => window.removeEventListener("beforeunload", close); }, [wins]);
+  const toggleDock = (id: DockId) => { if (wins[id]) attach(id); else setDock((d) => (d === id ? null : id)); };
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) setDock(null); };
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
@@ -591,6 +604,38 @@ export default function App() {
   const sourcesProps = { terrain, hgtInfo, terrMsg, onTerrain: patchTerrain, onPickHgt, onClearHgt, sources, status, message: srcMsg,
     onAddOnline, onAddOffline, onRemove: onRemoveSource, onMove: (id: string, d: -1 | 1) => setSources((l) => moveSource(l, id, d)),
     onPatch: (id: string, p: Partial<MapSource>) => setSources((l) => updateSource(l, id, p)), onFit: onFitSource };
+  const panelFor = (id: DockId) => (<>
+            {id === "draw" && <DrawPanel selectedId={selDrawing} onSelect={setSelDrawing} drawings={drawings} activeKind={tool === "draw" ? drawKind : null} style={drawStyle} onStart={startDraw}
+              onStyle={(p) => setDrawStyle((s) => ({ ...s, ...p }))} onChange={(id, p) => setDrawings((d) => d.map((x) => (x.id === id ? { ...x, ...p } : x)))}
+              onRemove={(id) => setDrawings((d) => d.filter((x) => x.id !== id))} onClear={() => setDrawings(() => [])}
+              onFocus={(d) => { const la = d.points.map((x) => x[0]), lo = d.points.map((x) => x[1]); const pad = 0.05; fitTo([Math.min(...lo) - pad, Math.min(...la) - pad, Math.max(...lo) + pad, Math.max(...la) + pad]); }} />}
+            {id === "points" && <PointsPanel points={mission.points} coordFormat={coordFormat} bullseye={mission.bullseye} magVarDeg={mission.magVarDeg} lockAll={lockAll}
+            selectedId={selectedPointId} onSelect={setSelectedPointId} onChange={changePoint}
+            hidden={hid.points} onToggleKind={toggleKind("points")} onAllKinds={allKinds("points", POINT_KINDS.map((k) => k.id))} sort={prefs.sort.points} onSort={setSort("points")}
+            onRemove={(id) => setMission((m) => ({ ...m, points: m.points.filter((t) => t.id !== id) }))} />}
+            {id === "threats" && <ThreatsZonesPanel hiddenThreats={hid.threats} hiddenZones={hid.zones} onToggleThreatKind={toggleKind("threats")} onToggleZoneKind={toggleKind("zones")}
+            onAllThreatKinds={allKinds("threats", THREAT_KINDS.map((k) => k.id))} onAllZoneKinds={allKinds("zones", ZONE_KINDS.map((k) => k.id))}
+            threatSort={prefs.sort.threats} zoneSort={prefs.sort.zones} onThreatSort={setSort("threats")} onZoneSort={setSort("zones")} losOn={losOn} losBusy={losBusy} losMsg={losMsg} onLos={toggleLos} threats={mission.threats} zones={mission.zones} coordFormat={coordFormat} bullseye={mission.bullseye}
+            magVarDeg={mission.magVarDeg} lockAll={lockAll} selectedZoneId={selectedZoneId} onSelectZone={setSelectedZoneId} onThreat={changeThreat}
+            onThreatRemove={(id) => setMission((m) => ({ ...m, threats: m.threats.filter((t) => t.id !== id) }))}
+            onZone={changeZone} onZoneRemove={(id) => setMission((m) => ({ ...m, zones: m.zones.filter((z) => z.id !== id) }))} />}
+            {id === "bullseye" && <BullseyePanel mission={mission} coordFormat={coordFormat} onChange={patchMission} lockAll={lockAll}
+              onPlaceBullseye={() => { chooseTool("bullseye"); setDock(null); }} />}
+            {id === "weather" && (<>
+              <WeatherPanel weather={mission.weather} onChange={(w) => patchMission({ weather: w })}
+                anchor={weatherAnchor} onReal={(r) => { patchMission({ weather: r.weather, wind: r.wind }); setInfoMsg(`Meteo reale applicato: ${r.note}. Vento a ${r.wind.length} livelli.`); }} />
+              <WindPanel mission={mission} onChange={patchMission} />
+            </>)}
+            {id === "aero" && <AeroPanel db={aero} busy={aeroBusy} error={aeroErr} selected={airport} isTauri={isTauri}
+              onDownload={() => runAero(() => { setAeroBusy("Scarico…"); return downloadOurAirports((m) => setAeroBusy(m)); })}
+              onFolder={() => runAero(loadFromFolder)} onSelect={selectAirport} onUseAs={useAirport} onClear={() => { setAero(null); setAirport(null); }} show={aeroShow} onShow={setAeroShow} />}
+            {id === "maps" && <SourcesPanel section="maps" {...sourcesProps} />}
+            {id === "terrain" && <SourcesPanel section="terrain" {...sourcesProps} />}
+            {id === "pointdb" && <PointDbPanel layers={dbLayers} selected={dbSel} onAdd={dbAdd} onPatch={dbPatch} onRemove={dbRemove} onSelect={setDbSel}
+              onFit={(id) => { const l = dbLayers.find((x) => x.id === id); if (l) fitTo(bboxOf(l)); }} onUse={dbUse} />}
+          
+  </>);
+
   return (
     <div className="app" style={{ "--aside-w": `${prefs.asideOpen ? prefs.asideW : 0}px`, "--vs-w": prefs.asideOpen ? "6px" : "0px", "--bottom-h": `${prefs.asideOpen ? prefs.bottomH : 0}px`, "--hs-h": prefs.asideOpen ? "6px" : "0px" } as React.CSSProperties}>
       <header>
@@ -661,40 +706,18 @@ export default function App() {
           onOpen={openElem} onContextMenu={(k, id, x, y) => { pick(k, id); setCtx({ kind: k, id, x, y }); }} onDeselectAll={() => pick(null)} selectedThreatId={selThreat} onSelectThreat={(id) => pick("threat", id)} bullseyeSelected={selBe} onSelectBullseye={() => pick("bullseye")} onMoveZoneVertex={moveZoneVertex} onMoveZone={moveZone}
           onInsertZoneVertex={insertZoneVertex} onRemoveZoneVertex={removeZoneVertex} onCursor={(la, lo) => setCursor([la, lo])} />
         <div className="cursor">{curLabel}</div>
-        {dock && (
-          <Flyout id={dock} onClose={() => setDock(null)}>
-            {dock === "draw" && <DrawPanel selectedId={selDrawing} onSelect={setSelDrawing} drawings={drawings} activeKind={tool === "draw" ? drawKind : null} style={drawStyle} onStart={startDraw}
-              onStyle={(p) => setDrawStyle((s) => ({ ...s, ...p }))} onChange={(id, p) => setDrawings((d) => d.map((x) => (x.id === id ? { ...x, ...p } : x)))}
-              onRemove={(id) => setDrawings((d) => d.filter((x) => x.id !== id))} onClear={() => setDrawings(() => [])}
-              onFocus={(d) => { const la = d.points.map((x) => x[0]), lo = d.points.map((x) => x[1]); const pad = 0.05; fitTo([Math.min(...lo) - pad, Math.min(...la) - pad, Math.max(...lo) + pad, Math.max(...la) + pad]); }} />}
-            {dock === "points" && <PointsPanel points={mission.points} coordFormat={coordFormat} bullseye={mission.bullseye} magVarDeg={mission.magVarDeg} lockAll={lockAll}
-            selectedId={selectedPointId} onSelect={setSelectedPointId} onChange={changePoint}
-            hidden={hid.points} onToggleKind={toggleKind("points")} onAllKinds={allKinds("points", POINT_KINDS.map((k) => k.id))} sort={prefs.sort.points} onSort={setSort("points")}
-            onRemove={(id) => setMission((m) => ({ ...m, points: m.points.filter((t) => t.id !== id) }))} />}
-            {dock === "threats" && <ThreatsZonesPanel hiddenThreats={hid.threats} hiddenZones={hid.zones} onToggleThreatKind={toggleKind("threats")} onToggleZoneKind={toggleKind("zones")}
-            onAllThreatKinds={allKinds("threats", THREAT_KINDS.map((k) => k.id))} onAllZoneKinds={allKinds("zones", ZONE_KINDS.map((k) => k.id))}
-            threatSort={prefs.sort.threats} zoneSort={prefs.sort.zones} onThreatSort={setSort("threats")} onZoneSort={setSort("zones")} losOn={losOn} losBusy={losBusy} losMsg={losMsg} onLos={toggleLos} threats={mission.threats} zones={mission.zones} coordFormat={coordFormat} bullseye={mission.bullseye}
-            magVarDeg={mission.magVarDeg} lockAll={lockAll} selectedZoneId={selectedZoneId} onSelectZone={setSelectedZoneId} onThreat={changeThreat}
-            onThreatRemove={(id) => setMission((m) => ({ ...m, threats: m.threats.filter((t) => t.id !== id) }))}
-            onZone={changeZone} onZoneRemove={(id) => setMission((m) => ({ ...m, zones: m.zones.filter((z) => z.id !== id) }))} />}
-            {dock === "bullseye" && <BullseyePanel mission={mission} coordFormat={coordFormat} onChange={patchMission} lockAll={lockAll}
-              onPlaceBullseye={() => { chooseTool("bullseye"); setDock(null); }} />}
-            {dock === "weather" && (<>
-              <WeatherPanel weather={mission.weather} onChange={(w) => patchMission({ weather: w })}
-                anchor={weatherAnchor} onReal={(r) => { patchMission({ weather: r.weather, wind: r.wind }); setInfoMsg(`Meteo reale applicato: ${r.note}. Vento a ${r.wind.length} livelli.`); }} />
-              <WindPanel mission={mission} onChange={patchMission} />
-            </>)}
-            {dock === "aero" && <AeroPanel db={aero} busy={aeroBusy} error={aeroErr} selected={airport} isTauri={isTauri}
-              onDownload={() => runAero(() => { setAeroBusy("Scarico…"); return downloadOurAirports((m) => setAeroBusy(m)); })}
-              onFolder={() => runAero(loadFromFolder)} onSelect={selectAirport} onUseAs={useAirport} onClear={() => { setAero(null); setAirport(null); }} show={aeroShow} onShow={setAeroShow} />}
-            {dock === "maps" && <SourcesPanel section="maps" {...sourcesProps} />}
-            {dock === "terrain" && <SourcesPanel section="terrain" {...sourcesProps} />}
-            {dock === "pointdb" && <PointDbPanel layers={dbLayers} selected={dbSel} onAdd={dbAdd} onPatch={dbPatch} onRemove={dbRemove} onSelect={setDbSel}
-              onFit={(id) => { const l = dbLayers.find((x) => x.id === id); if (l) fitTo(bboxOf(l)); }} onUse={dbUse} />}
+        {(Object.keys(wins) as DockId[]).map((id) => (
+          <PopupWindow key={id} win={wins[id]!} title={`GMPS — ${DOCK_ITEMS.find((d) => d.id === id)?.label ?? id}`} onClosed={() => forgetWin(id)}>
+            <Flyout id={id} onAttach={() => attach(id)}>{panelFor(id)}</Flyout>
+          </PopupWindow>
+        ))}
+        {dock && !wins[dock] && (
+          <Flyout id={dock} onClose={() => setDock(null)} onDetach={() => detachPanel(dock)}>
+            {panelFor(dock)}
           </Flyout>
         )}
       </main>
-      <Dock open={dock} onToggle={toggleDock} drawing={tool === "draw"} measuring={tool === "measure"} onMeasure={() => chooseTool("measure")} counts={{ points: mission.points.length, threats: mission.threats.length + mission.zones.length }} />
+      <Dock open={dock} detached={Object.fromEntries(Object.keys(wins).map((k) => [k, true]))} onToggle={toggleDock} drawing={tool === "draw"} measuring={tool === "measure"} onMeasure={() => chooseTool("measure")} counts={{ points: mission.points.length, threats: mission.threats.length + mission.zones.length }} />
 
       <div className="hsplit" hidden={!prefs.asideOpen} onPointerDown={startDrag("h")} title="Trascina per ridimensionare la tabella in basso" />
 
