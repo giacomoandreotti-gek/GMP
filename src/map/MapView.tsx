@@ -11,6 +11,7 @@ import { circlePolygon, distanceNm, greatCircleLine, initialBearing, intermediat
 import type { MapSource } from "./sources";
 import { fmtFuel } from "../ui/format";
 import { registerAeroIcons } from "../aero/icons";
+import { registerF16 } from "../rehearsal/f16";
 import { demSource, type TerrainMode } from "./terrain";
 
 export type Tool = "none" | "wp" | "threat" | "zone" | "measure" | "bullseye" | "point" | "draw";
@@ -69,6 +70,8 @@ interface Props {
   onMoveWp: (id: string, lat: number, lon: number) => void;
   onMoveThreat: (id: string, lat: number, lon: number) => void;
   onMoveBullseye: (lat: number, lon: number) => void;
+  /** Rehearsal: aerei da mostrare in questo istante (null = disattivato). */
+  rehearsal: GeoJSON.Feature[] | null;
   onSelectWp: (id: string) => void;
   /** Tasto destro su un elemento: menu a tendina (blocca / rinomina). */
   onContextMenu: (kind: "wp" | "threat" | "zone" | "point" | "bullseye" | "drawing", id: string, x: number, y: number) => void;
@@ -165,11 +168,26 @@ function reconcile(map: maplibregl.Map, store: Map<string, maplibregl.Marker>, i
   }
 }
 
+/** Etichette degli aerei del Rehearsal (marker DOM: lo stile non ha glifi per il testo su livelli). */
+function useRehearsalLabels(map: React.MutableRefObject<maplibregl.Map | null>, loaded: React.MutableRefObject<boolean>, features: GeoJSON.Feature[] | null) {
+  const store = useRef(new Map<string, maplibregl.Marker>());
+  useEffect(() => {
+    const m = map.current; if (!m || !loaded.current) return;
+    const items: MarkerItem[] = (features ?? []).filter((f) => f.properties?.label).map((f) => {
+      const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates;
+      const lines = String(f.properties!.label).split("\n").map((l) => esc(l)).join("<br>");
+      return { key: `rh:${f.properties!.id}`, lng, lat, className: "rh-label", anchor: "top" as const, offset: [0, 22] as [number, number], html: `<span style="border-color:${f.properties!.color}">${lines}</span>` };
+    });
+    reconcile(m, store.current, items);
+  }, [features]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 export function MapView(p: Props) {
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const markers = useRef(new Map<string, maplibregl.Marker>());
   const loaded = useRef(false);
+  useRehearsalLabels(map, loaded, p.rehearsal);
   const cb = useRef(p);
   cb.current = p;
 
@@ -230,6 +248,12 @@ export function MapView(p: Props) {
         m.addLayer({ id: `airports-${sz}`, type: "symbol", source: "airports", minzoom, filter: ["==", ["get", "size"], sz],
           layout: { "icon-image": "apt", "icon-size": k, "icon-rotate": ["get", "rot"], "icon-rotation-alignment": "map", "icon-allow-overlap": true } });
       m.addLayer({ id: "airsel-ring", type: "circle", source: "airsel", paint: { "circle-radius": 11, "circle-color": "#39ff14", "circle-opacity": 0.15, "circle-stroke-color": "#39ff14", "circle-stroke-width": 2 } });
+      // Rehearsal: aerei animati (icona F-16 colorata col volo, ruotata sulla prua)
+      registerF16(m);
+      m.addSource("rehearsal", { type: "geojson", data: EMPTY });
+      m.addLayer({ id: "rehearsal-ac", type: "symbol", source: "rehearsal",
+        layout: { "icon-image": "f16", "icon-size": 0.8, "icon-rotate": ["get", "hdg"], "icon-rotation-alignment": "map", "icon-pitch-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true },
+        paint: { "icon-color": ["get", "color"], "icon-halo-color": "#000", "icon-halo-width": 1.5 } });
       loaded.current = true;
       syncAirports();
       syncSources();
@@ -347,12 +371,13 @@ export function MapView(p: Props) {
       ? { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [s.lon, s.lat] } }] } : EMPTY;
     (m.getSource("airsel") as maplibregl.GeoJSONSource | undefined)?.setData(one(q.airportSel));
     (m.getSource("userpts") as maplibregl.GeoJSONSource | undefined)?.setData(q.userPoints ?? EMPTY);
+    (m.getSource("rehearsal") as maplibregl.GeoJSONSource | undefined)?.setData(q.rehearsal ? { type: "FeatureCollection", features: q.rehearsal } : EMPTY);
     (m.getSource("userptsel") as maplibregl.GeoJSONSource | undefined)?.setData(one(q.userPointSel));
     const vis = (ids: string[], on: boolean) => { for (const id of ids) if (m.getLayer(id)) m.setLayoutProperty(id, "visibility", on ? "visible" : "none"); };
     vis(["airports-large", "airports-medium", "airports-small", "airsel-ring"], q.aeroShow.apt);
     vis(["navaids-major", "navaids-minor"], q.aeroShow.nav);
   }
-  useEffect(syncAirports, [p.airports, p.navaids, p.userPoints, p.aeroShow.apt, p.aeroShow.nav, p.airportSel?.lat, p.airportSel?.lon, p.userPointSel?.lat, p.userPointSel?.lon]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(syncAirports, [p.rehearsal, p.airports, p.navaids, p.userPoints, p.aeroShow.apt, p.aeroShow.nav, p.airportSel?.lat, p.airportSel?.lon, p.userPointSel?.lat, p.userPointSel?.lon]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function syncOverlays() {
     const m = map.current;

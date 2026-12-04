@@ -39,6 +39,9 @@ GMP è sviluppato da zero (non deriva da CombatFlite).
 ## Finestre staccabili
 Ogni tool del dock destro ha **⧉ Stacca**: si apre in una finestra di sistema separata, ridimensionabile e spostabile su un altro monitor, sempre collegata alla missione (le modifiche sono immediate). **⇲ Riattacca** nella finestra, oppure un clic sull'icona del tool nel dock (segnata con ⧉), lo riporta com'era; chiudere la finestra la chiude soltanto.
 
+## Rehearsal
+Tool **Rehearsal** nel dock destro: simula la missione con un'icona F-16 per ogni volo che segue la rotta con orari di decollo/TOT, velocità, quote e soste dei waypoint. Play/pausa, 1×/4×/16×/64×, cursore del tempo, salto al decollo di un volo, etichette (callsign, quota, velocità) e filtro sul solo volo attivo. Con il pannello chiuso resta una barra comandi sulla mappa.
+
 ## Sviluppo
 Servono Node 20+ e Rust stabile. Su Windows anche "Microsoft C++ Build Tools" e WebView2 (già presente in Win 10/11).
 

@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 
-export type DockId = "draw" | "points" | "threats" | "bullseye" | "weather" | "aero" | "maps" | "terrain" | "pointdb";
+export type DockId = "rehearsal" | "draw" | "points" | "threats" | "bullseye" | "weather" | "aero" | "maps" | "terrain" | "pointdb";
 
 const svg = (children: ReactNode) => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
@@ -14,6 +14,7 @@ export const DOCK_ITEMS: { id: DockId; label: string; icon: ReactNode; tool?: bo
   { id: "maps", label: "Mappe", icon: svg(<><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" /><path d="M9 4v14M15 6v14" /></>) },
   { id: "terrain", label: "Terreno 3D", icon: svg(<><path d="M2 19l6-10 4 6 3-4 7 8z" /><path d="M8 9l1.5 2.5" /></>) },
   { id: "draw", label: "Disegno", tool: true, icon: svg(<><path d="M4 20l1-4L17 4l3 3L8 19z" /><path d="M14 7l3 3" /></>) },
+  { id: "rehearsal", label: "Rehearsal", tool: true, icon: svg(<><circle cx="12" cy="12" r="9" /><path d="M10 8.5l6 3.5-6 3.5z" /></>) },
   { id: "pointdb", label: "Punti GPX/KML", icon: svg(<><ellipse cx="12" cy="6" rx="7" ry="3" /><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6" /></>) },
 ];
 

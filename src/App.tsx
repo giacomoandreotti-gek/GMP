@@ -37,6 +37,8 @@ import { FuelPanel } from "./ui/FuelPanel";
 import { BullseyePanel, MissionPanel, WindPanel } from "./ui/MissionPanel";
 import { FlightPanel } from "./ui/FlightPanel";
 import { TimingPanel } from "./ui/TimingPanel";
+import { RehearsalPanel, RehearsalBar, type RehState } from "./ui/RehearsalPanel";
+import { buildTrack, firstTakeoff, rehearsalFeatures, trackRange } from "./rehearsal/rehearsal";
 import { PopupWindow } from "./ui/PopupWindow";
 import { ContextMenu, type CtxInfo } from "./ui/ContextMenu";
 import type { SortMode } from "./ui/KindFilter";
@@ -208,6 +210,9 @@ export default function App() {
   const [drawPts, setDrawPts] = useState<[number, number][]>([]);
   const drawings = mission.drawings ?? [];
   const setDrawings = (fn: (d: Drawing[]) => Drawing[]) => setMission((m) => ({ ...m, drawings: fn(m.drawings ?? []) }));
+  // Rehearsal: simulazione dei voli lungo le rotte, in base a decolli/TOT
+  const [reh, setReh] = useState<RehState>({ on: false, t: 0, playing: false, speed: 16, labels: "full", only: null });
+  const patchReh = (p: Partial<RehState>) => setReh((r) => ({ ...r, ...p }));
   const [selDrawing, setSelDrawing] = useState<string | null>(null);
   const [selThreat, setSelThreat] = useState<string | null>(null);
   const [selBe, setSelBe] = useState(false);
@@ -450,6 +455,25 @@ export default function App() {
   const forgetWin = (id: DockId) => setWins((p) => { const n = { ...p }; delete n[id]; return n; });
   const attach = (id: DockId) => { try { wins[id]?.close(); } catch { /* già chiusa */ } forgetWin(id); setDock(id); };
   useEffect(() => { const close = () => Object.values(wins).forEach((w) => { try { w?.close(); } catch { /* ok */ } }); window.addEventListener("beforeunload", close); return () => window.removeEventListener("beforeunload", close); }, [wins]);
+  const tracks = useMemo(() => { const s0 = firstTakeoff(views); return views.map((v) => buildTrack(v.flight, v.plan, s0)).filter((t): t is NonNullable<typeof t> => !!t); }, [views]);
+  const rehRange = useMemo(() => trackRange(tracks), [tracks]);
+  const rehLow = rehRange?.[0], rehHigh = rehRange?.[1];
+  // all'apertura del tool: attiva il Rehearsal; tiene il tempo dentro l'intervallo dei voli
+  const rehOpen = dock === "rehearsal" || !!wins.rehearsal;
+  useEffect(() => { if (rehOpen && !reh.on) setReh((r) => ({ ...r, on: true })); }, [rehOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (rehLow !== undefined && rehHigh !== undefined && (reh.t < rehLow || reh.t > rehHigh)) setReh((r) => ({ ...r, t: Math.min(rehHigh, Math.max(rehLow, r.t)) })); }, [rehLow, rehHigh, reh.t]);
+  useEffect(() => {
+    if (!reh.playing || rehHigh === undefined) return;
+    let raf = 0, last = performance.now();
+    const step = (now: number) => {
+      const dt = (now - last) / 60000; last = now;
+      setReh((r) => { const t = r.t + dt * r.speed; return t >= rehHigh ? { ...r, t: rehHigh, playing: false } : { ...r, t }; });
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [reh.playing, rehHigh]);
+  const rehFeatures = useMemo(() => (reh.on && tracks.length ? rehearsalFeatures(tracks, reh.t, reh.labels, reh.only) : null), [reh.on, reh.t, reh.labels, reh.only, tracks]);
   const toggleDock = (id: DockId) => { if (wins[id]) attach(id); else setDock((d) => (d === id ? null : id)); };
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) setDock(null); };
@@ -605,6 +629,7 @@ export default function App() {
     onAddOnline, onAddOffline, onRemove: onRemoveSource, onMove: (id: string, d: -1 | 1) => setSources((l) => moveSource(l, id, d)),
     onPatch: (id: string, p: Partial<MapSource>) => setSources((l) => updateSource(l, id, p)), onFit: onFitSource };
   const panelFor = (id: DockId) => (<>
+            {id === "rehearsal" && <RehearsalPanel tracks={tracks} range={rehRange} reh={reh} onReh={patchReh} activeId={active.id} />}
             {id === "draw" && <DrawPanel selectedId={selDrawing} onSelect={setSelDrawing} drawings={drawings} activeKind={tool === "draw" ? drawKind : null} style={drawStyle} onStart={startDraw}
               onStyle={(p) => setDrawStyle((s) => ({ ...s, ...p }))} onChange={(id, p) => setDrawings((d) => d.map((x) => (x.id === id ? { ...x, ...p } : x)))}
               onRemove={(id) => setDrawings((d) => d.filter((x) => x.id !== id))} onClear={() => setDrawings(() => [])}
@@ -693,7 +718,7 @@ export default function App() {
       <div className="vsplit" hidden={!prefs.asideOpen} onPointerDown={startDrag("v")} title="Trascina per allargare o restringere il pannello" />
 
       <main>
-        <MapView drawings={drawings} drawDraft={drawDraft} onInsertWp={insertWp}
+        <MapView rehearsal={rehFeatures} drawings={drawings} drawDraft={drawDraft} onInsertWp={insertWp}
           selectedDrawingId={selDrawing} onSelectDrawing={(id) => (id ? pick("drawing", id) : setSelDrawing(null))} onMoveDrawingVertex={moveDrawingVertex} onMoveDrawing={moveDrawing} onInsertDrawingVertex={insertDrawingVertex} onRemoveDrawingVertex={removeDrawingVertex}
           onMoveDrawingText={(id, la, lo) => setDrawings((d) => d.map((x) => (x.id === id ? { ...x, points: [[la, lo]] } : x)))} losAreas={losAreas} volumes={volumes} airports={aeroGeo} navaids={navGeo} aeroShow={aeroShow} userPoints={dbGeo} userPointSel={dbSelPos} onSelectUserPoint={(layer, idx) => { setDbSel({ layer, idx }); setDock("pointdb"); }} airportSel={airport ? { lat: airport.lat, lon: airport.lon } : null}
           onSelectAirport={(id) => { setAirport(aero?.airports.find((a) => a.id === id) ?? null); if (id !== null) setDock("aero"); }} terrain={effTerrain} sources={readySources} flights={views} activeId={active.id} threats={visThreats} zones={visZones}
@@ -706,6 +731,7 @@ export default function App() {
           onOpen={openElem} onContextMenu={(k, id, x, y) => { pick(k, id); setCtx({ kind: k, id, x, y }); }} onDeselectAll={() => pick(null)} selectedThreatId={selThreat} onSelectThreat={(id) => pick("threat", id)} bullseyeSelected={selBe} onSelectBullseye={() => pick("bullseye")} onMoveZoneVertex={moveZoneVertex} onMoveZone={moveZone}
           onInsertZoneVertex={insertZoneVertex} onRemoveZoneVertex={removeZoneVertex} onCursor={(la, lo) => setCursor([la, lo])} />
         <div className="cursor">{curLabel}</div>
+        {reh.on && rehRange && dock !== "rehearsal" && <RehearsalBar range={rehRange} reh={reh} onReh={patchReh} />}
         {(Object.keys(wins) as DockId[]).map((id) => (
           <PopupWindow key={id} win={wins[id]!} title={`GMPS — ${DOCK_ITEMS.find((d) => d.id === id)?.label ?? id}`} onClosed={() => forgetWin(id)}>
             <Flyout id={id} onAttach={() => attach(id)}>{panelFor(id)}</Flyout>
