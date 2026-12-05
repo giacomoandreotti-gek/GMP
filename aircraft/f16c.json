@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "id": "f16c",
+  "name": "F-16C Viper (stima)",
+  "provenance": {
+    "source": "estimate",
+    "confidence": "low",
+    "notes": "Valori indicativi per far funzionare il programma: NON sono dati ufficiali. Da sostituire con dati da manuale o da telemetria DCS."
+  },
+  "weights": {
+    "emptyLb": 19700,
+    "internalFuelLb": 7000
+  },
+  "cruise": {
+    "model": "simple",
+    "refKias": 350,
+    "refGrossWeightLb": 26000,
+    "weightSensitivity": 0.12,
+    "flowTable": [
+      { "altFt": 0, "lbPerHr": 7000 },
+      { "altFt": 10000, "lbPerHr": 5600 },
+      { "altFt": 20000, "lbPerHr": 4400 },
+      { "altFt": 30000, "lbPerHr": 3500 },
+      { "altFt": 40000, "lbPerHr": 3000 }
+    ]
+  },
+  "climb": { "flowFactor": 1.6 },
+  "descent": { "flowFactor": 0.45 },
+  "loiter": { "kias": 300 },
+  "groundOps": { "startupTaxiLb": 450, "takeoffLb": 900 },
+  "calibration": 1
+}

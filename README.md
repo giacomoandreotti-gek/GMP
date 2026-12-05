@@ -39,6 +39,9 @@ GMP è sviluppato da zero (non deriva da CombatFlite).
 ## Finestre staccabili
 Ogni tool del dock destro ha **⧉ Stacca**: si apre in una finestra di sistema separata, ridimensionabile e spostabile su un altro monitor, sempre collegata alla missione (le modifiche sono immediate). **⇲ Riattacca** nella finestra, oppure un clic sull'icona del tool nel dock (segnata con ⧉), lo riporta com'era; chiudere la finestra la chiude soltanto.
 
+## Velivoli (file JSON)
+Ogni velivolo è un file `.json` in una cartella: `aircraft/` col programma (l'F-16 fornito) e `Documenti\GMPS\Velivoli` per i tuoi (prevalgono a parità di `id`). Nel pannello Voli → «File velivolo» vedi cosa è stato letto, gli errori dei file non validi, **Apri cartella** e **Ricarica**. Il formato (con il modello «grid» per consumo a quota/velocità/peso/drag index/temperatura, ancora da collegare ai calcoli) è descritto in `docs/FORMATO_VELIVOLO.md`.
+
 ## Holding / orbite
 Tool **Holding** nel dock destro (staccabile e ridimensionabile). Si crea con **＋ Holding sulla mappa** oppure con il **tasto destro su un waypoint → Aggiungi holding**: in quel caso il fix è il waypoint, la rotta inbound è quella della tratta che vi arriva (si può rendere manuale) e la durata in stazione è l'attesa del waypoint (10 min di default), quindi tempi, carburante e Rehearsal ne tengono conto: in Rehearsal l'aereo percorre l'hippodrome. Parametri: nome, fix, rotta inbound (cursore), lunghezza e larghezza (con misure rapide 10×5, 20×10, 15×5, 50×20), virata destra/sinistra, colore, tipo (Holding, AAR, CAP, Orbita), quote min/max, frequenza, durata. Si possono bloccare, rinominare (tasto destro), eliminare (Canc) e trascinare (se non agganciati a un waypoint).
 

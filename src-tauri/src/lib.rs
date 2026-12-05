@@ -101,6 +101,52 @@ fn aero_dir(app: tauri::AppHandle) -> Result<String, String> {
     Ok(dir.to_string_lossy().into_owned())
 }
 
+#[derive(serde::Serialize)]
+struct AircraftDirs { bundled: String, user: String }
+
+/// Cartelle dei file velivolo: quella distribuita col programma e quella dell'utente (Documenti/GMPS/Velivoli, creata se manca).
+#[tauri::command]
+fn aircraft_dirs(app: tauri::AppHandle) -> Result<AircraftDirs, String> {
+    use tauri::Manager;
+    let bundled = app.path().resource_dir().map_err(err)?.join("aircraft");
+    let user = app.path().document_dir().or_else(|_| app.path().app_data_dir()).map_err(err)?.join("GMPS").join("Velivoli");
+    std::fs::create_dir_all(&user).map_err(err)?;
+    Ok(AircraftDirs { bundled: bundled.to_string_lossy().into_owned(), user: user.to_string_lossy().into_owned() })
+}
+
+#[derive(serde::Serialize)]
+struct AircraftFileText { name: String, text: String }
+
+/// Legge tutti i file .json di una cartella (ordinati per nome); una cartella inesistente dà un elenco vuoto.
+#[tauri::command]
+fn aircraft_read_dir(path: String) -> Result<Vec<AircraftFileText>, String> {
+    let rd = match std::fs::read_dir(&path) { Ok(r) => r, Err(_) => return Ok(Vec::new()) };
+    let mut out = Vec::new();
+    for e in rd.flatten() {
+        let p = e.path();
+        if p.extension().and_then(|x| x.to_str()).map(|x| x.eq_ignore_ascii_case("json")) != Some(true) { continue; }
+        if e.metadata().map(|m| m.len() > 4 * 1024 * 1024).unwrap_or(true) { continue; }
+        if let Ok(text) = std::fs::read_to_string(&p) {
+            out.push(AircraftFileText { name: p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), text });
+        }
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
+}
+
+/// Apre una cartella nel file manager del sistema.
+#[tauri::command]
+fn open_folder(path: String) -> Result<(), String> {
+    if !std::path::Path::new(&path).is_dir() { return Err("cartella inesistente".into()); }
+    #[cfg(target_os = "windows")]
+    let cmd = "explorer";
+    #[cfg(target_os = "macos")]
+    let cmd = "open";
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    let cmd = "xdg-open";
+    std::process::Command::new(cmd).arg(&path).spawn().map(|_| ()).map_err(err)
+}
+
 const AERO_FILES: &[&str] = &["airports.csv", "runways.csv", "airport-frequencies.csv", "navaids.csv"];
 
 /// Scarica uno dei file CSV del database aeroporti nella cartella dati; restituisce i byte scritti.
@@ -205,6 +251,9 @@ pub fn run() {
             file_read_range,
             http_get_text,
             aero_dir,
+            aircraft_dirs,
+            aircraft_read_dir,
+            open_folder,
             aero_download,
             read_text_file,
             write_text_file,

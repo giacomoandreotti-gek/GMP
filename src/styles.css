@@ -273,3 +273,6 @@ tr.dim { opacity: .45; }
 .ctx-addrow select { width: 130px; background: #0e1319; color: var(--text); border: 1px solid #ffffff22; border-radius: 4px; padding: 3px; }
 
 .rh-ac { pointer-events: none; z-index: 3; }
+
+.acfiles { margin: 6px 0; } .acfiles summary { cursor: pointer; color: var(--muted); }
+.acfiles .acrow { padding: 1px 0; } .acfiles .mono { word-break: break-all; }

@@ -2,7 +2,7 @@ import type { Flight, FuelPlan, FuelStatus, LegResult, WaypointFuel, WindLayer }
 import { distanceNm, initialBearing } from "./geo";
 import { resolveSpeed } from "./speed";
 import { windAt, windTriangle } from "./wind";
-import { baseFlow, getAircraft } from "./aircraft";
+import { baseFlow, aircraftOrDefault } from "./aircraft";
 import type { AircraftProfile } from "./types";
 
 const SEGMENTS_PER_LEG = 8; // il peso (quindi il consumo) cambia lungo la tratta
@@ -32,7 +32,7 @@ function statusFor(fuel: number, m: Flight): FuelStatus {
 }
 
 export function computeFuelPlan(m: Flight, wind: WindLayer[]): FuelPlan {
-  const p = getAircraft(m.aircraftId);
+  const p = aircraftOrDefault(m.aircraftId);
   const wps = m.waypoints;
   const warnings: string[] = [];
   const legs: LegResult[] = [];

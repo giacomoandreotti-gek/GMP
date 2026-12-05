@@ -5,7 +5,7 @@ import type { FlightTimes } from "./timing";
 import { fmtClock } from "./timing";
 import { formatCoord, type CoordFormat } from "./coords";
 import { distanceNm, fromReference, toMagnetic } from "./geo";
-import { getAircraft } from "./aircraft";
+import { aircraftOrDefault } from "./aircraft";
 
 /** Dimensioni pagina in pixel (3:4 verticale: formato adatto alle immagini kneeboard di DCS). */
 export const PAGE_W = 1536;
@@ -43,7 +43,7 @@ function chunk<T>(a: T[], first: number, next: number): T[][] {
 /** Costruisce le pagine (dati, non grafica) per un volo: brief, rotta, minacce e zone. */
 export function buildPages(inp: KneeboardInput): Page[] {
   const { mission: m, flight: f, plan, times, unit, coordFormat } = inp;
-  const ac = getAircraft(f.aircraftId);
+  const ac = aircraftOrDefault(f.aircraftId);
   const u = unit;
   const foot = `${m.name} · ${f.callsign} · GMPS`;
   const pages: Page[] = [];

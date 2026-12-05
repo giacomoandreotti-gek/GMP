@@ -2,7 +2,7 @@ import type { SpeedType } from "./speed";
 import { DEFAULT_ZONE_OPACITY, DRAW_KINDS, DASH_STYLES, HOLDING_KINDS } from "./types";
 import type { Drawing, Holding } from "./types";
 import type { Bullseye, DcsLink, Flight, MapPoint, Mission, PointKind, Radio, Threat, ThreatKind, Waypoint, Weather, WpKind, Zone, ZoneKind } from "./types";
-import { DEFAULT_AIRCRAFT_ID, getAircraft } from "./aircraft";
+import { DEFAULT_AIRCRAFT_ID, aircraftOrDefault, getAircraft } from "./aircraft";
 import { POINT_KINDS, THREAT_KINDS, WP_KINDS, ZONE_KINDS } from "./types";
 
 let counter = 0;
@@ -11,12 +11,12 @@ export const newId = (p = "id") => `${p}${Date.now().toString(36)}${(counter++).
 export const FLIGHT_COLORS = ["#ffb020", "#4cc3ff", "#7be07b", "#ff7ad9", "#c9a0ff", "#ff8a5c"];
 
 export function newFlight(index: number, aircraftId = DEFAULT_AIRCRAFT_ID): Flight {
-  const p = getAircraft(aircraftId);
+  const p = aircraftOrDefault(aircraftId);
   const names = ["Viper", "Hornet", "Falcon", "Eagle", "Raven", "Cobra"];
   return {
     id: newId("fl"),
     callsign: `${names[index % names.length]} ${Math.floor(index / names.length) + 1}-1`,
-    aircraftId: p.id,
+    aircraftId,
     count: 2,
     color: FLIGHT_COLORS[index % FLIGHT_COLORS.length],
     startFuelLb: p.internalFuelLb,
@@ -159,7 +159,7 @@ function parseWaypoint(w: any, i: number, total: number): Waypoint {
 }
 
 function parseFlight(raw: any, idx: number): Flight {
-  const d = newFlight(idx, getAircraft(str(raw?.aircraftId, DEFAULT_AIRCRAFT_ID)).id);
+  const d = newFlight(idx, str(raw?.aircraftId, DEFAULT_AIRCRAFT_ID));
   const wps: Waypoint[] = (Array.isArray(raw?.waypoints) ? raw.waypoints : []).map((w: any, i: number, a: any[]) => parseWaypoint(w, i, a.length));
   const tot = typeof raw?.totWaypointId === "string" && wps.some((w) => w.id === raw.totWaypointId) ? raw.totWaypointId : null;
   return {

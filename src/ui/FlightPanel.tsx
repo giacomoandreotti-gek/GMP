@@ -1,5 +1,5 @@
 import type { Flight, FuelUnit } from "../core/types";
-import { AIRCRAFT } from "../core/aircraft";
+import { AIRCRAFT, aircraftIssues, aircraftSource, hasAircraft, listAircraft } from "../core/aircraft";
 import { ClockInput, FuelInput } from "./fields";
 
 interface Props {
@@ -14,9 +14,13 @@ interface Props {
   onDuplicate: () => void;
   onRemove: () => void;
   onChange: (patch: Partial<Flight>) => void;
+  /** Cartelle dei velivoli (solo nell'app desktop) e azioni per aprirle / rileggerle. */
+  acDirs: { bundled: string; user: string } | null;
+  onReloadAircraft: () => void;
+  onOpenFolder: (path: string) => void;
 }
 
-export function FlightPanel({ flights, activeId, unit, onSelect, wpTool, onWpTool, onAdd, onDuplicate, onRemove, onChange }: Props) {
+export function FlightPanel({ flights, activeId, unit, onSelect, wpTool, onWpTool, onAdd, onDuplicate, onRemove, onChange, acDirs, onReloadAircraft, onOpenFolder }: Props) {
   const f = flights.find((x) => x.id === activeId)!;
   const ac = AIRCRAFT[f.aircraftId];
   return (
@@ -44,10 +48,24 @@ export function FlightPanel({ flights, activeId, unit, onSelect, wpTool, onWpToo
       </div>
       <label>Velivolo
         <select value={f.aircraftId} onChange={(e) => onChange({ aircraftId: e.target.value })}>
-          {Object.values(AIRCRAFT).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          {!hasAircraft(f.aircraftId) && <option value={f.aircraftId}>{f.aircraftId} (non trovato)</option>}
+          {listAircraft().map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
       </label>
+      {!hasAircraft(f.aircraftId) && <div className="hint warnbox">Velivolo «{f.aircraftId}» non trovato nelle cartelle: i calcoli usano l'F-16 di base. Aggiungi il suo file .json e premi Ricarica.</div>}
       {ac?.approximate && <div className="hint warnbox">Profilo con dati stimati, non ufficiali.</div>}
+      <details className="acfiles" data-ac="files">
+        <summary>File velivolo ({listAircraft().length}){aircraftIssues().some((i) => i.errors.length) ? " ⚠" : ""}</summary>
+        {listAircraft().map((a) => <div key={a.id} className="acrow"><b>{a.id}</b> <span className="hint">{aircraftSource(a.id)}</span></div>)}
+        {aircraftIssues().map((i) => (
+          <div key={i.source} className={`hint ${i.errors.length ? "warnbox" : ""}`}>{i.source}: {[...i.errors, ...i.warnings].join(" · ")}</div>
+        ))}
+        {acDirs && <div className="hint">Cartella dell'utente: <span className="mono">{acDirs.user}</span></div>}
+        <div className="btnrow">
+          {acDirs && <button onClick={() => onOpenFolder(acDirs.user)} data-ac="open">Apri cartella</button>}
+          <button onClick={onReloadAircraft} data-ac="reload" title="Rilegge i file .json dalle cartelle dei velivoli">Ricarica</button>
+        </div>
+      </details>
       <label>Armamento / carico <textarea rows={2} value={f.loadout} placeholder="es. 2× AIM-120, 2× AIM-9, 2× GBU-12, serbatoio ventrale"
         onChange={(e) => onChange({ loadout: e.target.value })} /></label>
 

@@ -6,7 +6,7 @@ import { withMslAltitudes } from "./core/altref";
 import { cloneFlight, newFlight, newMission, newPoint, newThreat, newWaypoint, newZone, parseMission, serializeMission } from "./core/mission";
 import { flightTimes } from "./core/timing";
 import { formatCoord, type CoordFormat } from "./core/coords";
-import { getAircraft } from "./core/aircraft";
+import { aircraftOrDefault, aircraftIssues, reloadAircraft } from "./core/aircraft";
 import { MapView, type FlightView, type Tool } from "./map/MapView";
 import {
   addSource, loadSources, newSourceId, removeSource, moveSource, saveSources, updateSource, type MapSource,
@@ -48,7 +48,7 @@ import { MapMenu, ContextMenu, type CtxInfo } from "./ui/ContextMenu";
 import type { SortMode } from "./ui/KindFilter";
 import { PointsPanel } from "./ui/PointsPanel";
 import { ThreatsZonesPanel } from "./ui/ThreatsZonesPanel";
-import { isTauri, loadMissionFile, pickFile, saveMissionFile } from "./platform";
+import { aircraftDirs, aircraftReadDir, openFolder, isTauri, loadMissionFile, pickFile, saveMissionFile } from "./platform";
 
 const MISSION_KEY = "gmp.mission.v1"; // contiene anche i file v2: parseMission legge entrambe le versioni
 const PREFS_KEY = "gmp.prefs.v1";
@@ -137,10 +137,24 @@ export default function App() {
   const active: Flight = mission.flights.find((f) => f.id === activeId) ?? mission.flights[0];
 
   // quota del suolo sotto i waypoint AGL (letta dal DEM): serve a trasformare la quota AGL in MSL per i calcoli
+  /** Velivoli letti dalle cartelle (programma + utente): `acRev` cambia a ogni ricarica per ricalcolare carburante e tempi. */
+  const [acRev, setAcRev] = useState(0);
+  const [acInfo, setAcInfo] = useState<{ bundled: string; user: string } | null>(null);
+  const loadAircraftFolders = useCallback(async () => {
+    if (!isTauri) { setAcRev((r) => r + 1); return; }
+    try {
+      const d = await aircraftDirs();
+      const read = async (dir: string, tag: string) => (await aircraftReadDir(dir)).map((f) => ({ source: `${tag}/${f.name}`, text: f.text }));
+      reloadAircraft([...(await read(d.bundled, "programma")), ...(await read(d.user, "utente"))]);
+      setAcInfo(d);
+    } catch (e) { console.error("velivoli:", e); }
+    setAcRev((r) => r + 1);
+  }, []);
+  useEffect(() => { void loadAircraftFolders(); }, [loadAircraftFolders]);
   const [wpGround, setWpGround] = useState<Record<string, number>>({});
   const views: FlightView[] = useMemo(
     () => mission.flights.map((f) => ({ flight: f, plan: computeFuelPlan(withMslAltitudes(f, wpGround), mission.wind) })),
-    [mission.flights, mission.wind, wpGround]);
+    [mission.flights, mission.wind, wpGround, acRev]); // eslint-disable-line react-hooks/exhaustive-deps
   const timed = useMemo(() => views.map((v) => ({ ...v, times: flightTimes(v.flight, v.plan) })), [views]);
   const activeView = views.find((v) => v.flight.id === active.id)!;
 
@@ -156,7 +170,7 @@ export default function App() {
   // ---- Voli ----
   const onFlightChange = (p: Partial<Flight>) => {
     if (p.aircraftId && p.aircraftId !== active.aircraftId) {
-      const ac = getAircraft(p.aircraftId);
+      const ac = aircraftOrDefault(p.aircraftId);
       p = { ...p, startFuelLb: ac.internalFuelLb, startupTaxiLb: ac.defaultStartupTaxiLb, takeoffLb: ac.defaultTakeoffLb };
     }
     patchFlight(active.id, p);
@@ -765,7 +779,7 @@ export default function App() {
 
       <aside hidden={!prefs.asideOpen}>
         <MissionPanel mission={mission} coordFormat={coordFormat} onFormat={(f) => setPrefs((p) => ({ ...p, coordFormat: f }))} onChange={patchMission} />
-        <FlightPanel flights={mission.flights} activeId={active.id} unit={unit} onSelect={(id) => { setActiveId(id); setSelectedId(null); }}
+        <FlightPanel acDirs={acInfo} onReloadAircraft={() => void loadAircraftFolders()} onOpenFolder={(p) => void openFolder(p).catch(() => {})} flights={mission.flights} activeId={active.id} unit={unit} onSelect={(id) => { setActiveId(id); setSelectedId(null); }}
           wpTool={tool === "wp"} onWpTool={() => chooseTool("wp")} onAdd={addFlight} onDuplicate={duplicateFlight} onRemove={removeFlight} onChange={onFlightChange} />
         <WaypointInspector waypoints={active.waypoints} selectedId={selectedId} leg={activeView.plan.legs.find((l) => l.toId === selectedId)}
           clockMin={timed.find((t) => t.flight.id === active.id)?.times.clock.get(selectedId ?? "")} groundM={selectedId ? wpGround[selectedId] : undefined}

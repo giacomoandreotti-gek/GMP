@@ -79,3 +79,8 @@ export async function httpGetText(url: string): Promise<string> {
 export const aeroDir = () => invoke<string>("aero_dir");
 export const aeroDownload = (url: string, name: string) => invoke<number>("aero_download", { url, name });
 export const readTextFile = (path: string) => invoke<string>("read_text_file", { path });
+
+export interface AircraftDirs { bundled: string; user: string }
+export const aircraftDirs = () => invoke<AircraftDirs>("aircraft_dirs");
+export const aircraftReadDir = (path: string) => invoke<{ name: string; text: string }[]>("aircraft_read_dir", { path });
+export const openFolder = (path: string) => invoke<void>("open_folder", { path });
