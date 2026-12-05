@@ -5,7 +5,7 @@ export type DockId = "rehearsal" | "profile" | "holding" | "draw" | "points" | "
 const svg = (children: ReactNode) => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
 );
-export const DOCK_ITEMS: { id: DockId; label: string; icon: ReactNode; tool?: boolean }[] = [
+export const DOCK_ITEMS: { id: DockId; label: string; icon: ReactNode; tool?: boolean; left?: boolean }[] = [
   { id: "points", label: "Punti", icon: svg(<><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.3" /></>) },
   { id: "threats", label: "Minacce e zone", icon: svg(<><path d="M12 3l9 16H3z" /><path d="M12 10v4M12 16.5v.5" /></>) },
   { id: "bullseye", label: "Bullseye", icon: svg(<><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4" /><circle cx="12" cy="12" r="0.8" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></>) },
@@ -14,9 +14,9 @@ export const DOCK_ITEMS: { id: DockId; label: string; icon: ReactNode; tool?: bo
   { id: "maps", label: "Mappe", icon: svg(<><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" /><path d="M9 4v14M15 6v14" /></>) },
   { id: "terrain", label: "Terreno 3D", icon: svg(<><path d="M2 19l6-10 4 6 3-4 7 8z" /><path d="M8 9l1.5 2.5" /></>) },
   { id: "draw", label: "Disegno", tool: true, icon: svg(<><path d="M4 20l1-4L17 4l3 3L8 19z" /><path d="M14 7l3 3" /></>) },
-  { id: "rehearsal", label: "Rehearsal", tool: true, icon: svg(<><circle cx="12" cy="12" r="9" /><path d="M10 8.5l6 3.5-6 3.5z" /></>) },
+  { id: "rehearsal", label: "Rehearsal", left: true, icon: svg(<><circle cx="12" cy="12" r="9" /><path d="M10 8.5l6 3.5-6 3.5z" /></>) },
   { id: "holding", label: "Holding", tool: true, icon: svg(<><rect x="4" y="7" width="16" height="10" rx="5" /><path d="M9 7l2-2.2M9 7l2 2.2" /></>) },
-  { id: "profile", label: "Profilo verticale", tool: true, icon: svg(<><path d="M3 19h18" /><path d="M3 19l5-7 3 3 4-8 6 12" /><path d="M3 8h18" strokeDasharray="2 2.5" /></>) },
+  { id: "profile", label: "Profilo verticale", left: true, icon: svg(<><path d="M3 19h18" /><path d="M3 19l5-7 3 3 4-8 6 12" /><path d="M3 8h18" strokeDasharray="2 2.5" /></>) },
   { id: "pointdb", label: "Punti GPX/KML", icon: svg(<><ellipse cx="12" cy="6" rx="7" ry="3" /><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6" /></>) },
 ];
 
@@ -29,7 +29,7 @@ export function Dock({ open, onToggle, counts, measuring, onMeasure, drawing, de
   );
   return (
     <nav className="dock" aria-label="Finestre">
-      {DOCK_ITEMS.filter((d) => !d.tool).map((d) => item(d))}
+      {DOCK_ITEMS.filter((d) => !d.tool && !d.left).map((d) => item(d))}
       <span className="dockline" />
       {DOCK_ITEMS.filter((d) => d.tool).map((d) => item(d))}
       {onMeasure && (<>
@@ -71,12 +71,17 @@ export function Flyout({ id, onClose, onDetach, onAttach, children }: { id: Dock
 }
 
 /** Colonna di icone a sinistra: apre/chiude il pannello dei voli per avere la mappa a tutto schermo. */
-export function LeftDock({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+export function LeftDock({ open, onToggle, dock, onDock, detached }: { open: boolean; onToggle: () => void; dock?: DockId | null; onDock?: (id: DockId) => void; detached?: Partial<Record<DockId, boolean>> }) {
   return (
     <nav className="dock ldock" aria-label="Pannello voli">
       <button className={`dockbtn ${open ? "active" : ""}`} data-ldock="flights" title="Voli e missione (clic per aprire/chiudere)" onClick={onToggle}>
         {svg(<path d="M21 15.5v-2L13.5 9V4.5a1.5 1.5 0 0 0-3 0V9L3 13.5v2l7.5-2.2V18l-2 1.5V21l3.5-1 3.5 1v-1.5l-2-1.5v-4.7z" />)}<span>Voli</span>
       </button>
+      {onDock && DOCK_ITEMS.filter((d) => d.left).map((d) => (
+        <button key={d.id} className={`dockbtn ${dock === d.id ? "active" : ""} ${detached?.[d.id] ? "detached" : ""}`} data-dock={d.id} title={`${d.label} (si apre a destra)`} onClick={() => onDock(d.id)}>
+          {d.icon}<span>{d.label}</span>{detached?.[d.id] && <i className="dockdet">⧉</i>}
+        </button>
+      ))}
     </nav>
   );
 }

@@ -60,13 +60,13 @@ function initialMission(): Mission {
   } catch { /* parte da zero */ }
   return newMission();
 }
-interface Prefs { unit: FuelUnit; coordFormat: CoordFormat; lockAll: boolean; asideW: number; asideOpen: boolean; bottomH: number; terrain: TerrainPrefs; hidden: HiddenKinds; sort: Record<"points" | "threats" | "zones", SortMode> }
+interface Prefs { unit: FuelUnit; coordFormat: CoordFormat; lockAll: boolean; asideW: number; asideOpen: boolean; bottomH: number; bottomMin: boolean; terrain: TerrainPrefs; hidden: HiddenKinds; sort: Record<"points" | "threats" | "zones", SortMode> }
 type HiddenKinds = Record<"points" | "threats" | "zones", string[]>;
 const strArr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
 const sortOf = (v: unknown): SortMode => (v === "name" || v === "kind" ? v : "order");
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 function initialPrefs(): Prefs {
-  const d: Prefs = { unit: "lb", coordFormat: "ddm", lockAll: false, asideW: 340, asideOpen: true, bottomH: 280, terrain: DEFAULT_TERRAIN, hidden: { points: [], threats: [], zones: [] }, sort: { points: "order", threats: "order", zones: "order" } };
+  const d: Prefs = { unit: "lb", coordFormat: "ddm", lockAll: false, asideW: 340, asideOpen: true, bottomH: 280, bottomMin: false, terrain: DEFAULT_TERRAIN, hidden: { points: [], threats: [], zones: [] }, sort: { points: "order", threats: "order", zones: "order" } };
   try {
     const p = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}");
     return {
@@ -74,6 +74,7 @@ function initialPrefs(): Prefs {
       coordFormat: ["dec", "dms", "ddm", "mgrs"].includes(p.coordFormat) ? p.coordFormat : "ddm",
       lockAll: p.lockAll === true,
       asideOpen: p.asideOpen !== false,
+      bottomMin: p.bottomMin === true,
       asideW: typeof p.asideW === "number" ? clamp(p.asideW, 240, 1000) : d.asideW,
       bottomH: typeof p.bottomH === "number" ? clamp(p.bottomH, 110, 700) : d.bottomH,
       hidden: { points: strArr(p.hidden?.points), threats: strArr(p.hidden?.threats), zones: strArr(p.hidden?.zones) },
@@ -706,7 +707,7 @@ export default function App() {
   </>);
 
   return (
-    <div className="app" style={{ "--aside-w": `${prefs.asideOpen ? prefs.asideW : 0}px`, "--vs-w": prefs.asideOpen ? "6px" : "0px", "--bottom-h": `${prefs.asideOpen ? prefs.bottomH : 0}px`, "--hs-h": prefs.asideOpen ? "6px" : "0px" } as React.CSSProperties}>
+    <div className="app" style={{ "--aside-w": `${prefs.asideOpen ? prefs.asideW : 0}px`, "--vs-w": prefs.asideOpen ? "6px" : "0px", "--bottom-h": `${prefs.asideOpen ? (prefs.bottomMin ? 36 : prefs.bottomH) : 0}px`, "--hs-h": prefs.asideOpen && !prefs.bottomMin ? "6px" : "0px" } as React.CSSProperties}>
       <header>
         <b className="logo" title="Gek Mission Planning Station">GMPS</b>
         <button onClick={() => { if (confirm("Scartare la missione corrente?")) { const m = newMission(); setMission(m); setActiveId(m.flights[0].id); setSelectedId(null); } }}>Nuova</button>
@@ -760,7 +761,7 @@ export default function App() {
             : ctx.kind === "zone" ? (() => { const z = mission.zones.find((x) => x.id === ctx.id); return z ? { value: z.kind, options: ZONE_KINDS, onChange: (k: string) => changeZone(ctx.id, { kind: k as ZoneKind }) } : undefined; })() : undefined}
           hasHolding={ctx.kind === "wp" && holdings.some((h) => h.wpId === ctx.id)} onAddHolding={ctx.kind === "wp" ? () => addHoldingAtWp(ctx.id) : undefined} info={{ ...e, lockedByAll: lockAll } as CtxInfo} onClose={() => setCtx(null)}
           onLock={() => ctxApply(ctx.kind, ctx.id, { locked: !e.locked })} onRename={(name) => ctxApply(ctx.kind, ctx.id, { name })} />) : null; })()}
-      <LeftDock open={prefs.asideOpen} onToggle={() => setPrefs((p) => ({ ...p, asideOpen: !p.asideOpen }))} />
+      <LeftDock open={prefs.asideOpen} onToggle={() => setPrefs((p) => ({ ...p, asideOpen: !p.asideOpen }))} dock={dock} onDock={toggleDock} detached={Object.fromEntries(Object.keys(wins).map((k) => [k, true]))} />
 
       <aside hidden={!prefs.asideOpen}>
         <MissionPanel mission={mission} coordFormat={coordFormat} onFormat={(f) => setPrefs((p) => ({ ...p, coordFormat: f }))} onChange={patchMission} />
@@ -802,18 +803,20 @@ export default function App() {
       </main>
       <Dock open={dock} detached={Object.fromEntries(Object.keys(wins).map((k) => [k, true]))} onToggle={toggleDock} drawing={tool === "draw"} measuring={tool === "measure"} onMeasure={() => chooseTool("measure")} counts={{ points: mission.points.length, threats: mission.threats.length + mission.zones.length }} />
 
-      <div className="hsplit" hidden={!prefs.asideOpen} onPointerDown={startDrag("h")} title="Trascina per ridimensionare la tabella in basso" />
+      <div className="hsplit" hidden={!prefs.asideOpen || prefs.bottomMin} onPointerDown={startDrag("h")} title="Trascina per ridimensionare la tabella in basso" />
 
       <section className="bottom" hidden={!prefs.asideOpen}>
-        <div className="tabs">
-          <button className={tab === "wp" ? "active" : ""} onClick={() => setTab("wp")}>Waypoint ({active.waypoints.length})</button>
-          <button className={tab === "fuel" ? "active" : ""} onClick={() => setTab("fuel")}>Carburante</button>
-          <button className={tab === "time" ? "active" : ""} onClick={() => setTab("time")}>Tempi</button>
+        <div className="tabs" data-tabs onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest("button")) setPrefs((p) => ({ ...p, bottomMin: !p.bottomMin })); }}
+          title="Doppio clic sulla barra: riduci / ripristina la tabella">
+          {([["wp", `Waypoint (${active.waypoints.length})`], ["fuel", "Carburante"], ["time", "Tempi"]] as const).map(([id, label]) => (
+            <button key={id} className={tab === id && !prefs.bottomMin ? "active" : ""} onClick={() => { setTab(id); if (prefs.bottomMin) setPrefs((p) => ({ ...p, bottomMin: false })); }}>{label}</button>
+          ))}
           {warnCount > 0 && <span className="badge warn" title="Avvisi sul carburante">⚠ {warnCount}</span>}
           <span className="grow" />
           <span className="tabinfo"><span className="swatch" style={{ background: active.color }} />{active.callsign}</span>
+          <button data-bottom-toggle onClick={() => setPrefs((p) => ({ ...p, bottomMin: !p.bottomMin }))} title={prefs.bottomMin ? "Ripristina la tabella (o doppio clic sulla barra)" : "Riduci la tabella e libera la mappa (o doppio clic sulla barra)"}>{prefs.bottomMin ? "▲" : "▼"}</button>
         </div>
-        <div className="tabbody">
+        <div className="tabbody" hidden={prefs.bottomMin}>
           {tab === "wp" && <WaypointTable waypoints={active.waypoints} selectedId={selectedId} coordFormat={coordFormat} bullseye={mission.bullseye}
             magVarDeg={mission.magVarDeg} lockAll={lockAll} onSelect={setSelectedId} onChange={changeWp} onMove={reorderWp} onRemove={removeWp}
             onApplyAll={(patch) => setWps((w) => w.map((x) => ({ ...x, ...patch })))} />}
