@@ -3,6 +3,7 @@
  * Le specifiche complete sono in docs/FORMATO_VELIVOLO.md.
  */
 import type { AircraftProfile } from "../types";
+import { buildGrid } from "./grid";
 
 export const AIRCRAFT_FORMAT = 1;
 export const PROVENANCE_SOURCES = ["estimate", "manual", "flight-manual", "telemetry"] as const;
@@ -98,7 +99,7 @@ export function parseAircraftFile(text: string): ParseResult {
       const d = c.isaCorrection.devC, f = c.isaCorrection.factor;
       if (!Array.isArray(d) || !Array.isArray(f) || d.length !== f.length || d.length < 2 || !d.every(isNum) || !f.every(isNum)) errors.push("«cruise.isaCorrection»: devC e factor della stessa lunghezza (≥ 2)");
     }
-    if (!errors.length) warnings.push("Il modello «grid» è valido ma i calcoli attuali non lo usano ancora: il velivolo non è selezionabile finché non sarà supportato.");
+    
   } else errors.push("«cruise.model» deve essere «simple» o «grid»");
 
   const num = (o: unknown, k: string, label: string, min: number): number => {
@@ -119,12 +120,15 @@ export function parseAircraftFile(text: string): ParseResult {
     cruise: simple ?? (c as unknown as CruiseGrid), climb: { flowFactor: climb }, descent: { flowFactor: descent }, loiter: { kias: loiter },
     groundOps: { startupTaxiLb: taxi, takeoffLb: takeoff }, calibration: cal as number,
   };
-  if (!simple) return { file, errors, warnings };
+  const grid = !simple ? (file.cruise as CruiseGrid) : null;
+  // con «grid» i campi di «simple» sono riempiti con valori di comodo e non vengono usati
+  const s0 = simple ?? { refKias: loiter, refGrossWeightLb: grid!.slices[0].weightLb, weightSensitivity: 0, flowTable: grid!.altAxis.map((altFt, i) => ({ altFt, lbPerHr: grid!.slices[0].flow[i][Math.floor(grid!.speedAxis.values.length / 2)] })) };
   const profile: AircraftProfile = {
     id, name, approximate: file.provenance.source === "estimate" || file.provenance.confidence === "low",
     emptyWeightLb: file.weights.emptyLb, internalFuelLb: file.weights.internalFuelLb,
-    flowTable: simple.flowTable, refKias: simple.refKias, refGrossWeightLb: simple.refGrossWeightLb, weightSensitivity: simple.weightSensitivity,
+    flowTable: s0.flowTable, refKias: s0.refKias, refGrossWeightLb: s0.refGrossWeightLb, weightSensitivity: s0.weightSensitivity,
     climbFlowFactor: climb, descentFlowFactor: descent, loiterKias: loiter, defaultStartupTaxiLb: taxi, defaultTakeoffLb: takeoff, calibration: file.calibration,
+    ...(grid ? { grid: buildGrid(grid) } : {}),
   };
   return { file, profile, errors, warnings };
 }

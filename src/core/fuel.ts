@@ -3,25 +3,36 @@ import { distanceNm, initialBearing } from "./geo";
 import { resolveSpeed } from "./speed";
 import { windAt, windTriangle } from "./wind";
 import { baseFlow, aircraftOrDefault } from "./aircraft";
+import { gridFlow } from "./aircraft/grid";
 import type { AircraftProfile } from "./types";
 
 const SEGMENTS_PER_LEG = 8; // il peso (quindi il consumo) cambia lungo la tratta
 const ALT_EPS_FT = 300;
 
+export interface FlowCtx { dragIndex?: number; isaDevC?: number }
+
 /**
- * Consumo in lb/h. Modello: consumo di base per quota (tabella),
- * scalato col quadrato della velocità indicata (resistenza ~ CAS^2 e
- * TSFC circa costante) e col peso istantaneo.
+ * Consumo in lb/h. Velivoli «simple»: consumo di base per quota scalato col quadrato della velocità indicata e col peso.
+ * Velivoli «grid»: interpolazione nella griglia (quota, velocità, peso, drag index) con correzione per la temperatura.
+ * `clamped` segnala dati fuori dalla griglia (si usa il punto più vicino).
  */
-export function fuelFlowLbHr(
-  p: AircraftProfile, altFt: number, kias: number, grossWeightLb: number, phase: "level" | "climb" | "descent",
-): number {
+export function fuelFlowDetail(
+  p: AircraftProfile, altFt: number, kias: number, grossWeightLb: number, phase: "level" | "climb" | "descent", ctx: FlowCtx = {},
+): { flow: number; clamped: boolean } {
+  const phaseFactor = phase === "climb" ? p.climbFlowFactor : phase === "descent" ? p.descentFlowFactor : 1;
+  if (p.grid) {
+    const g = gridFlow(p.grid, altFt, kias, grossWeightLb, ctx.dragIndex ?? 0, ctx.isaDevC ?? 0);
+    return { flow: g.flow * phaseFactor * p.calibration, clamped: g.clamped };
+  }
   const speedFactor = Math.min(2.2, Math.max(0.5, (kias / p.refKias) ** 2));
-  const weightFactor =
-    1 + p.weightSensitivity * ((grossWeightLb - p.refGrossWeightLb) / (0.1 * p.refGrossWeightLb));
-  const phaseFactor =
-    phase === "climb" ? p.climbFlowFactor : phase === "descent" ? p.descentFlowFactor : 1;
-  return baseFlow(p, altFt) * speedFactor * weightFactor * phaseFactor * p.calibration;
+  const weightFactor = 1 + p.weightSensitivity * ((grossWeightLb - p.refGrossWeightLb) / (0.1 * p.refGrossWeightLb));
+  return { flow: baseFlow(p, altFt) * speedFactor * weightFactor * phaseFactor * p.calibration, clamped: false };
+}
+
+export function fuelFlowLbHr(
+  p: AircraftProfile, altFt: number, kias: number, grossWeightLb: number, phase: "level" | "climb" | "descent", ctx: FlowCtx = {},
+): number {
+  return fuelFlowDetail(p, altFt, kias, grossWeightLb, phase, ctx).flow;
 }
 
 function statusFor(fuel: number, m: Flight): FuelStatus {
@@ -31,8 +42,11 @@ function statusFor(fuel: number, m: Flight): FuelStatus {
   return "ok";
 }
 
-export function computeFuelPlan(m: Flight, wind: WindLayer[]): FuelPlan {
+/** `isaDevC`: scostamento della temperatura dall'ISA (°C), dal meteo della missione. */
+export function computeFuelPlan(m: Flight, wind: WindLayer[], isaDevC = 0): FuelPlan {
   const p = aircraftOrDefault(m.aircraftId);
+  const ctx: FlowCtx = { dragIndex: m.dragIndex ?? 0, isaDevC };
+  let outOfGrid = false;
   const wps = m.waypoints;
   const warnings: string[] = [];
   const legs: LegResult[] = [];
@@ -76,7 +90,9 @@ export function computeFuelPlan(m: Flight, wind: WindLayer[]): FuelPlan {
       }
       const segHr = dist / SEGMENTS_PER_LEG / tri.gsKt;
       const gross = empty + Math.max(0, fuel - legFuel);
-      legFuel += fuelFlowLbHr(p, alt, sp.kiasEq, gross, phase) * segHr;
+      const fd = fuelFlowDetail(p, alt, sp.kiasEq, gross, phase, ctx);
+      if (fd.clamped) outOfGrid = true;
+      legFuel += fd.flow * segHr;
       legTime += segHr * 60;
       tasSum += tas; gsSum += tri.gsKt; hdgSum += tri.headingTrue;
       wDirLast = w.dirFromDeg; wKtLast = w.speedKt;
@@ -87,7 +103,9 @@ export function computeFuelPlan(m: Flight, wind: WindLayer[]): FuelPlan {
     let holdFuel = 0;
     if (b.holdMin > 0) {
       const gross = empty + Math.max(0, fuel);
-      holdFuel = fuelFlowLbHr(p, b.altFt, p.loiterKias, gross, "level") * (b.holdMin / 60);
+      const fd = fuelFlowDetail(p, b.altFt, p.loiterKias, gross, "level", ctx);
+      if (fd.clamped) outOfGrid = true;
+      holdFuel = fd.flow * (b.holdMin / 60);
       fuel -= holdFuel;
       t += b.holdMin;
     }
@@ -103,6 +121,7 @@ export function computeFuelPlan(m: Flight, wind: WindLayer[]): FuelPlan {
     perWaypoint.push({ id: b.id, etaMin: t, fuelRemainingLb: fuel, status: statusFor(fuel, m) });
   }
 
+  if (outOfGrid) warnings.push("Quota, velocità, peso o drag index fuori dai dati del velivolo: consumo calcolato col punto più vicino della tabella.");
   const used = m.startFuelLb - fuel;
   if (fuel <= 0) warnings.push("Carburante insufficiente: l'aereo resta a secco prima dell'ultimo waypoint.");
   else if (fuel <= m.bingoLb) warnings.push("Atterraggio sotto il livello BINGO.");

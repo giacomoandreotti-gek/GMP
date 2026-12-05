@@ -84,3 +84,4 @@ export interface AircraftDirs { bundled: string; user: string }
 export const aircraftDirs = () => invoke<AircraftDirs>("aircraft_dirs");
 export const aircraftReadDir = (path: string) => invoke<{ name: string; text: string }[]>("aircraft_read_dir", { path });
 export const openFolder = (path: string) => invoke<void>("open_folder", { path });
+export const writeTextFile = (path: string, contents: string) => invoke<void>("write_text_file", { path, contents });

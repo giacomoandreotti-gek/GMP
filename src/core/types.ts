@@ -57,6 +57,8 @@ export interface Flight {
   bingoLb: number;
   jokerLb: number;
   loadout: string;
+  /** Drag index della configurazione (usato dai velivoli con consumo a griglia). */
+  dragIndex?: number;
   radios: Radio[];
   /** Origine DCS (import da .miz): tipo di velivolo, id del gruppo e coalizione. */
   dcsType?: string;
@@ -257,6 +259,15 @@ export interface FuelPlan {
   warnings: string[];
 }
 
+/** Consumo a griglia (da file velivolo "grid"): fette per drag index e peso, ciascuna con una tabella quota × velocità. */
+export interface GridModel {
+  speedType: "mach" | "kcas";
+  speeds: number[];
+  alts: number[];
+  groups: { di: number; weights: { weightLb: number; flow: number[][] }[] }[];
+  isa?: { devC: number[]; factor: number[] };
+}
+
 export interface AircraftProfile {
   id: string;
   name: string;
@@ -277,6 +288,8 @@ export interface AircraftProfile {
   defaultTakeoffLb: number;
   /** Moltiplicatore globale per tarare il modello sui voli di prova. */
   calibration: number;
+  /** Se presente, il consumo di crociera si legge da qui (flowTable/refKias/... restano ma non sono usati). */
+  grid?: GridModel;
 }
 
 export const DEFAULT_THREAT_OPACITY = 0.25;

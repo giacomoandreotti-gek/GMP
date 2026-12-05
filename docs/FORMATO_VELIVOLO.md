@@ -40,9 +40,9 @@ Consumo per quota a una velocità e a un peso di riferimento, con una correzione
 
 `flowTable`: almeno 2 righe, quote **crescenti**. `weightSensitivity` è l'aumento relativo del consumo per ogni +10% di peso.
 
-## `cruise.model = "grid"` (definito, non ancora usato dai calcoli)
+## `cruise.model = "grid"`
 
-Per consumi che variano con quota, velocità, peso, **drag index** (configurazione) e temperatura. Il formato è già validato da GMPS; il calcolo che lo usa arriverà in un passo successivo, e fino ad allora un velivolo `grid` non è selezionabile.
+Per consumi che variano con quota, velocità, peso, **drag index** (configurazione) e temperatura. È usato dai calcoli: nel volo compare il campo **Drag index** e la temperatura si ricava dal meteo della missione (scostamento dall'ISA = temperatura al suolo − 15 °C, tenuto costante con la quota). Un file di esempio è in `docs/esempio-velivolo-grid.json`.
 
 ```json
 "cruise": {
@@ -60,8 +60,12 @@ Per consumi che variano con quota, velocità, peso, **drag index** (configurazio
 - `speedAxis.type`: `mach` oppure `kcas`; valori crescenti (≥ 2).
 - `altAxis`: quote crescenti (≥ 2).
 - Ogni **fetta** vale per una coppia (`di`, `weightLb`): `flow[i][j]` = consumo (lb/h) a `altAxis[i]` e `speedAxis.values[j]`. Servono quindi `altAxis.length` righe × `speedAxis.values.length` colonne, tutti numeri > 0.
-- Tra le fette si interpola; fuori dai valori presenti si usa la più vicina (con avviso).
-- `isaCorrection` (opzionale): fattore moltiplicativo del consumo per scostamento dall'ISA (°C). Se manca, si userà una correzione fisica approssimata.
+- Tra le fette si interpola: prima in quota e velocità dentro ogni fetta, poi nel peso, poi nel drag index. Fuori dai valori presenti si usa il punto più vicino e il piano di volo mostra un avviso.
+- Con l'asse `mach` il consumo si legge al Mach ricavato dalla velocità indicata e dalla quota; con `kcas` direttamente dalla velocità indicata.
+- `isaCorrection` (opzionale): fattore moltiplicativo del consumo per scostamento dall'ISA (°C). Se manca, GMPS usa una correzione fisica approssimata: a Mach costante il consumo cresce come √(T/T_isa).
+
+## Editor
+Il pulsante **Editor velivoli** (colonna di sinistra, in basso) permette di creare e modificare questi file senza scrivere JSON: scheda dati, tabelle (con incolla da Excel), controllo in tempo reale, anteprima del consumo e salvataggio nella cartella dell'utente.
 
 ## Come nasce un file
 

@@ -276,3 +276,13 @@ tr.dim { opacity: .45; }
 
 .acfiles { margin: 6px 0; } .acfiles summary { cursor: pointer; color: var(--muted); }
 .acfiles .acrow { padding: 1px 0; } .acfiles .mono { word-break: break-all; }
+
+.dockbtn.bottom { margin-top: auto; }
+.aced .ae-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.aced .ae-check { padding: 6px 10px; border-radius: 4px; margin: 6px 0; border: 1px solid var(--line); } .aced .ae-check ul { margin: 4px 0 0 18px; padding: 0; }
+.aced .ae-check.bad { border-color: #e5484d; color: #ff9a9a; } .aced .ae-check.ok { color: #6fdc8c; }
+.aced .ae-slice { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin: 8px 0; }
+.aced .ae-tbl { width: auto; } .aced .ae-tbl input { padding: 2px 3px; }
+.aced label { display: inline-block; margin-right: 10px; }
+.aced .hd-row { gap: 4px 10px; }
+.aced button.primary { background: var(--accent); color: #101418; font-weight: 600; }

@@ -170,6 +170,7 @@ function parseFlight(raw: any, idx: number): Flight {
     startupTaxiLb: num(raw?.startupTaxiLb, d.startupTaxiLb), takeoffLb: num(raw?.takeoffLb, d.takeoffLb),
     bingoLb: num(raw?.bingoLb, d.bingoLb), jokerLb: num(raw?.jokerLb, d.jokerLb),
     loadout: str(raw?.loadout, ""),
+    ...(Number.isFinite(raw?.dragIndex) && raw.dragIndex >= 0 ? { dragIndex: Math.min(2000, raw.dragIndex) } : {}),
     radios: Array.isArray(raw?.radios) ? raw.radios.map((r: any): Radio => ({ name: str(r?.name, ""), freq: str(r?.freq, "") })) : d.radios,
     timingMode: raw?.timingMode === "tot" && tot ? "tot" : "takeoff",
     takeoffMin: num(raw?.takeoffMin, d.takeoffMin),

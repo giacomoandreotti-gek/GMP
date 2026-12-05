@@ -18,9 +18,11 @@ interface Props {
   acDirs: { bundled: string; user: string } | null;
   onReloadAircraft: () => void;
   onOpenFolder: (path: string) => void;
+  /** Scostamento della temperatura dall'ISA (°C), usato dai velivoli a griglia. */
+  isaDevC: number;
 }
 
-export function FlightPanel({ flights, activeId, unit, onSelect, wpTool, onWpTool, onAdd, onDuplicate, onRemove, onChange, acDirs, onReloadAircraft, onOpenFolder }: Props) {
+export function FlightPanel({ flights, activeId, unit, onSelect, wpTool, onWpTool, onAdd, onDuplicate, onRemove, onChange, acDirs, onReloadAircraft, onOpenFolder, isaDevC }: Props) {
   const f = flights.find((x) => x.id === activeId)!;
   const ac = AIRCRAFT[f.aircraftId];
   return (
@@ -69,6 +71,13 @@ export function FlightPanel({ flights, activeId, unit, onSelect, wpTool, onWpToo
       <label>Armamento / carico <textarea rows={2} value={f.loadout} placeholder="es. 2× AIM-120, 2× AIM-9, 2× GBU-12, serbatoio ventrale"
         onChange={(e) => onChange({ loadout: e.target.value })} /></label>
 
+      {ac?.grid && (
+        <div className="two">
+          <label>Drag index <input type="number" min={0} max={2000} step={5} value={f.dragIndex ?? 0} data-fl="di"
+            onChange={(e) => { const v = e.target.valueAsNumber; if (Number.isFinite(v)) onChange({ dragIndex: Math.max(0, Math.min(2000, v)) }); }} /></label>
+          <div className="hint" style={{ alignSelf: "end" }}>Temperatura: ISA{isaDevC >= 0 ? "+" : "−"}{Math.abs(Math.round(isaDevC))} °C (dal meteo)</div>
+        </div>
+      )}
       <h4>Carburante (per velivolo)</h4>
       <div className="two">
         <FuelInput label="Iniziale" lb={f.startFuelLb} unit={unit} onChange={(v) => onChange({ startFuelLb: v })} />

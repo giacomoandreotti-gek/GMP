@@ -37,6 +37,7 @@ import { FuelPanel } from "./ui/FuelPanel";
 import { BullseyePanel, MissionPanel, WindPanel } from "./ui/MissionPanel";
 import { FlightPanel } from "./ui/FlightPanel";
 import { TimingPanel } from "./ui/TimingPanel";
+import { AircraftEditor } from "./ui/AircraftEditor";
 import { HoldingPanel } from "./ui/HoldingPanel";
 import { holdingPath, inboundCourse, newHolding, resolveHolding } from "./holding/holding";
 import { ProfilePanel } from "./ui/ProfilePanel";
@@ -151,10 +152,12 @@ export default function App() {
     setAcRev((r) => r + 1);
   }, []);
   useEffect(() => { void loadAircraftFolders(); }, [loadAircraftFolders]);
+  /** Scostamento dalla temperatura standard (ISA 15 °C al livello del mare), dal meteo della missione. */
+  const isaDev = mission.weather && Number.isFinite(mission.weather.tempC) ? mission.weather.tempC - 15 : 0;
   const [wpGround, setWpGround] = useState<Record<string, number>>({});
   const views: FlightView[] = useMemo(
-    () => mission.flights.map((f) => ({ flight: f, plan: computeFuelPlan(withMslAltitudes(f, wpGround), mission.wind) })),
-    [mission.flights, mission.wind, wpGround, acRev]); // eslint-disable-line react-hooks/exhaustive-deps
+    () => mission.flights.map((f) => ({ flight: f, plan: computeFuelPlan(withMslAltitudes(f, wpGround), mission.wind, isaDev) })),
+    [mission.flights, mission.wind, wpGround, acRev, isaDev]); // eslint-disable-line react-hooks/exhaustive-deps
   const timed = useMemo(() => views.map((v) => ({ ...v, times: flightTimes(v.flight, v.plan) })), [views]);
   const activeView = views.find((v) => v.flight.id === active.id)!;
 
@@ -684,6 +687,7 @@ export default function App() {
     onPatch: (id: string, p: Partial<MapSource>) => setSources((l) => updateSource(l, id, p)), onFit: onFitSource };
   const panelFor = (id: DockId) => (<>
             {id === "rehearsal" && <RehearsalPanel tracks={tracks} range={rehRange} reh={reh} onReh={patchReh} activeId={active.id} />}
+            {id === "aceditor" && <AircraftEditor dirs={acInfo} onSaved={() => void loadAircraftFolders()} onOpenFolder={(p) => void openFolder(p).catch(() => {})} />}
             {id === "holding" && <HoldingPanel holdings={holdViews} selectedId={selHolding} onSelect={(id) => (id ? pick("holding", id) : setSelHolding(null))} coordFormat={coordFormat} lockAll={lockAll}
               adding={tool === "holding"} onAdd={() => { setTool("holding"); setDock(null); }} onChange={changeHolding} onRemove={(id) => setHoldings((hs) => hs.filter((x) => x.id !== id))}
               onUnlink={(id) => { const v = holdViews.find((x) => x.h.id === id); if (v) setHoldings((hs) => hs.map((x) => (x.id === id ? { ...x, wpId: undefined, autoCourse: undefined, lat: v.lat, lon: v.lon, inboundDeg: v.inboundDeg, onStationMin: v.onStationMin } : x))); }}
@@ -779,7 +783,7 @@ export default function App() {
 
       <aside hidden={!prefs.asideOpen}>
         <MissionPanel mission={mission} coordFormat={coordFormat} onFormat={(f) => setPrefs((p) => ({ ...p, coordFormat: f }))} onChange={patchMission} />
-        <FlightPanel acDirs={acInfo} onReloadAircraft={() => void loadAircraftFolders()} onOpenFolder={(p) => void openFolder(p).catch(() => {})} flights={mission.flights} activeId={active.id} unit={unit} onSelect={(id) => { setActiveId(id); setSelectedId(null); }}
+        <FlightPanel isaDevC={isaDev} acDirs={acInfo} onReloadAircraft={() => void loadAircraftFolders()} onOpenFolder={(p) => void openFolder(p).catch(() => {})} flights={mission.flights} activeId={active.id} unit={unit} onSelect={(id) => { setActiveId(id); setSelectedId(null); }}
           wpTool={tool === "wp"} onWpTool={() => chooseTool("wp")} onAdd={addFlight} onDuplicate={duplicateFlight} onRemove={removeFlight} onChange={onFlightChange} />
         <WaypointInspector waypoints={active.waypoints} selectedId={selectedId} leg={activeView.plan.legs.find((l) => l.toId === selectedId)}
           clockMin={timed.find((t) => t.flight.id === active.id)?.times.clock.get(selectedId ?? "")} groundM={selectedId ? wpGround[selectedId] : undefined}

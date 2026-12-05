@@ -23,12 +23,12 @@ describe("formato velivolo", () => {
     expect(parseAircraftFile("{non json").errors[0]).toMatch(/JSON/);
     expect(parseAircraftFile(JSON.stringify({ ...JSON.parse(f16), format: 2 })).errors[0]).toMatch(/format/);
   });
-  it("modello grid: validato, ma senza profilo utilizzabile", () => {
+  it("modello grid: validato e convertito in profilo con griglia", () => {
     const g = JSON.parse(f16); g.id = "demo";
     g.cruise = { model: "grid", speedAxis: { type: "mach", values: [0.5, 0.8] }, altAxis: [0, 20000],
       slices: [{ di: 0, weightLb: 24000, flow: [[8000, 9000], [5000, 6000]] }], isaCorrection: { devC: [-20, 0, 20], factor: [0.97, 1, 1.04] } };
     const ok = parseAircraftFile(JSON.stringify(g));
-    expect(ok.errors).toEqual([]); expect(ok.file?.cruise.model).toBe("grid"); expect(ok.profile).toBeUndefined(); expect(ok.warnings.length).toBe(1);
+    expect(ok.errors).toEqual([]); expect(ok.file?.cruise.model).toBe("grid"); expect(ok.profile?.grid?.groups.length).toBe(1); expect(ok.warnings).toEqual([]);
     g.cruise.slices[0].flow = [[1, 2]];
     expect(parseAircraftFile(JSON.stringify(g)).errors.join(" ")).toMatch(/righe/);
   });
