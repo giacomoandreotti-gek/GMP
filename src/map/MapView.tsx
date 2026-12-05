@@ -12,7 +12,7 @@ import { circlePolygon, distanceNm, greatCircleLine, initialBearing, intermediat
 import type { MapSource } from "./sources";
 import { fmtFuel } from "../ui/format";
 import { registerAeroIcons } from "../aero/icons";
-import { registerF16 } from "../rehearsal/f16";
+import { f16Svg, registerF16 } from "../rehearsal/f16";
 import { demSource, type TerrainMode } from "./terrain";
 
 export type Tool = "none" | "wp" | "threat" | "zone" | "measure" | "bullseye" | "point" | "draw" | "holding";
@@ -180,11 +180,15 @@ function useRehearsalLabels(map: React.MutableRefObject<maplibregl.Map | null>, 
   const store = useRef(new Map<string, maplibregl.Marker>());
   useEffect(() => {
     const m = map.current; if (!m || !loaded.current) return;
-    const items: MarkerItem[] = (features ?? []).filter((f) => f.properties?.label).map((f) => {
+    const icons: MarkerItem[] = (features ?? []).map((f) => {
+      const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates;
+      return { key: `rha:${f.properties!.id}`, lng, lat, className: "rh-ac", anchor: "center" as const, html: f16Svg(String(f.properties!.color), Number(f.properties!.hdg) || 0) };
+    });
+    const items: MarkerItem[] = [...icons, ...(features ?? []).filter((f) => f.properties?.label).map((f) => {
       const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates;
       const lines = String(f.properties!.label).split("\n").map((l) => esc(l)).join("<br>");
       return { key: `rh:${f.properties!.id}`, lng, lat, className: "rh-label", anchor: "top" as const, offset: [0, 22] as [number, number], html: `<span style="border-color:${f.properties!.color}">${lines}</span>` };
-    });
+    })];
     reconcile(m, store.current, items);
   }, [features]); // eslint-disable-line react-hooks/exhaustive-deps
 }
@@ -383,13 +387,12 @@ export function MapView(p: Props) {
       ? { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [s.lon, s.lat] } }] } : EMPTY;
     (m.getSource("airsel") as maplibregl.GeoJSONSource | undefined)?.setData(one(q.airportSel));
     (m.getSource("userpts") as maplibregl.GeoJSONSource | undefined)?.setData(q.userPoints ?? EMPTY);
-    (m.getSource("rehearsal") as maplibregl.GeoJSONSource | undefined)?.setData(q.rehearsal ? { type: "FeatureCollection", features: q.rehearsal } : EMPTY);
     (m.getSource("userptsel") as maplibregl.GeoJSONSource | undefined)?.setData(one(q.userPointSel));
     const vis = (ids: string[], on: boolean) => { for (const id of ids) if (m.getLayer(id)) m.setLayoutProperty(id, "visibility", on ? "visible" : "none"); };
     vis(["airports-large", "airports-medium", "airports-small", "airsel-ring"], q.aeroShow.apt);
     vis(["navaids-major", "navaids-minor"], q.aeroShow.nav);
   }
-  useEffect(syncAirports, [p.rehearsal, p.airports, p.navaids, p.userPoints, p.aeroShow.apt, p.aeroShow.nav, p.airportSel?.lat, p.airportSel?.lon, p.userPointSel?.lat, p.userPointSel?.lon]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(syncAirports, [p.airports, p.navaids, p.userPoints, p.aeroShow.apt, p.aeroShow.nav, p.airportSel?.lat, p.airportSel?.lon, p.userPointSel?.lat, p.userPointSel?.lon]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function syncOverlays() {
     const m = map.current;

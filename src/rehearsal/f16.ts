@@ -1,5 +1,5 @@
 /** Sagoma dell'F-16 vista dall'alto (muso in alto), bianca per l'uso come icona SDF colorabile. */
-const HALF: [number, number][] = [[0, 3], [3, 15], [4, 36], [35, 57], [36, 63], [6, 63], [6, 73], [19, 85], [19, 90], [4, 87], [2.5, 93]];
+export const HALF: [number, number][] = [[0, 3], [3, 15], [4, 36], [35, 57], [36, 63], [6, 63], [6, 73], [19, 85], [19, 90], [4, 87], [2.5, 93]];
 
 export function renderF16(size = 96): ImageData | null {
   if (typeof document === "undefined") return null;
@@ -21,4 +21,10 @@ export function registerF16(map: { hasImage(id: string): boolean; addImage(id: s
   if (map.hasImage("f16")) return;
   const d = renderF16();
   if (d) map.addImage("f16", d, { pixelRatio: 2, sdf: true });
+}
+
+/** Sagoma F-16 come SVG (muso in alto) per i marker DOM: segue la mappa in modo sincrono, senza il ritardo delle sorgenti GeoJSON. */
+export function f16Svg(color: string, headingDeg: number, px = 38): string {
+  const pts = [...HALF.map(([x, y]) => [48 + x, y]), ...[...HALF].reverse().map(([x, y]) => [48 - x, y])].map(([x, y]) => `${x},${y}`).join(" ");
+  return `<svg width="${px}" height="${px}" viewBox="0 0 96 96" style="transform:rotate(${Math.round(headingDeg * 10) / 10}deg);display:block;filter:drop-shadow(0 1px 2px #000b)"><polygon points="${pts}" fill="${color}" stroke="#0b1016" stroke-width="3" stroke-linejoin="round"/></svg>`;
 }
