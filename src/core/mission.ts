@@ -1,5 +1,6 @@
-import { DEFAULT_ZONE_OPACITY, DRAW_KINDS, DASH_STYLES } from "./types";
-import type { Drawing } from "./types";
+import type { SpeedType } from "./speed";
+import { DEFAULT_ZONE_OPACITY, DRAW_KINDS, DASH_STYLES, HOLDING_KINDS } from "./types";
+import type { Drawing, Holding } from "./types";
 import type { Bullseye, DcsLink, Flight, MapPoint, Mission, PointKind, Radio, Threat, ThreatKind, Waypoint, Weather, WpKind, Zone, ZoneKind } from "./types";
 import { DEFAULT_AIRCRAFT_ID, getAircraft } from "./aircraft";
 import { POINT_KINDS, THREAT_KINDS, WP_KINDS, ZONE_KINDS } from "./types";
@@ -34,6 +35,23 @@ export function newFlight(index: number, aircraftId = DEFAULT_AIRCRAFT_ID): Flig
   };
 }
 
+export function parseHoldings(raw: any): Holding[] {
+  if (!Array.isArray(raw)) return [];
+  const num = (v: any, d: number, lo: number, hi: number) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
+  return raw.filter((h: any) => Number.isFinite(h?.lat) && Number.isFinite(h?.lon)).map((h: any, i: number): Holding => {
+    const kind = oneOf(h?.kind, HOLDING_KINDS, "holding");
+    return {
+      id: str(h?.id, newId("hd")), name: str(h?.name, `HOLD${i + 1}`), kind, lat: h.lat, lon: h.lon,
+      inboundDeg: ((num(h?.inboundDeg, 0, -720, 720) % 360) + 360) % 360, legNm: num(h?.legNm, 10, 0.5, 200), widthNm: num(h?.widthNm, 5, 0.5, 100),
+      clockwise: h?.clockwise !== false, color: DRAW_COLOR.test(h?.color) ? h.color.toLowerCase() : HOLDING_KINDS.find((k) => k.id === kind)!.color,
+      ...(Number.isFinite(h?.minAltFt) ? { minAltFt: Math.max(0, h.minAltFt) } : {}), ...(Number.isFinite(h?.maxAltFt) ? { maxAltFt: Math.max(0, h.maxAltFt) } : {}),
+      ...(typeof h?.freq === "string" && h.freq ? { freq: h.freq.slice(0, 20) } : {}),
+      onStationMin: num(h?.onStationMin, 10, 0, 600), locked: h?.locked === true,
+      ...(typeof h?.wpId === "string" && h.wpId ? { wpId: h.wpId, autoCourse: h?.autoCourse !== false } : {}),
+    };
+  });
+}
+
 const DRAW_COLOR = /^#[0-9a-fA-F]{6}$/;
 export function parseDrawings(raw: any): Drawing[] {
   if (!Array.isArray(raw)) return [];
@@ -61,6 +79,7 @@ export function newMission(): Mission {
     zones: [],
     points: [],
     drawings: [],
+    holdings: [],
   };
 }
 
@@ -74,6 +93,7 @@ export function newWaypoint(lat: number, lon: number, index: number, prev?: Wayp
     kind: k, lat, lon,
     altFt: prev?.altFt ?? 0,
     kias: prev?.kias ?? 350,
+    ...(prev?.spd && prev.spd !== "ias" ? { spd: prev.spd } : {}),
     holdMin: 0,
     locked: false,
   };
@@ -132,6 +152,7 @@ function parseWaypoint(w: any, i: number, total: number): Waypoint {
     lat: num(w?.lat, 0), lon: num(w?.lon, 0),
     altFt: num(w?.altFt, 0), kias: num(w?.kias, 350), holdMin: num(w?.holdMin, 0),
     locked: w?.locked === true,
+    ...(w?.spd === "tas" || w?.spd === "gs" || w?.spd === "mach" ? { spd: w.spd as SpeedType } : {}),
     ...(w?.altRef === "agl" ? { altRef: "agl" as const } : {}),
     ...(Number.isInteger(w?.dcsIdx) ? { dcsIdx: w.dcsIdx } : {}),
   };
@@ -205,6 +226,7 @@ export function parseMission(json: string): Mission {
       ...(Number.isFinite(z?.maxAltFt) && z.maxAltFt > 0 ? { maxAltFt: Math.min(90000, z.maxAltFt) } : {}),
     })).filter((z: Zone) => z.points.length >= (z.open ? 2 : 3)),
     drawings: parseDrawings(raw.drawings),
+    holdings: parseHoldings(raw.holdings),
     points: (Array.isArray(raw.points) ? raw.points : []).filter((t: any) => Number.isFinite(t?.lat) && Number.isFinite(t?.lon)).map((t: any, i: number): MapPoint => ({
       id: str(t?.id, newId("pt")), name: str(t?.name, `PT${i + 1}`), kind: oneOf(t?.kind, POINT_KINDS, "other"), lat: t.lat, lon: t.lon,
       notes: str(t?.notes, ""), locked: t?.locked === true,

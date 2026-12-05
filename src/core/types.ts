@@ -11,6 +11,7 @@ export const WP_KINDS: { id: WpKind; label: string; short: string }[] = [
   { id: "landing", label: "Atterraggio", short: "LND" },
 ];
 
+import type { SpeedType } from "./speed";
 export interface Waypoint {
   id: string;
   name: string;
@@ -22,6 +23,8 @@ export interface Waypoint {
   altRef?: "msl" | "agl";
   /** Velocità indicata (KIAS) da tenere per RAGGIUNGERE questo waypoint. Ignorata per il primo. */
   kias: number;
+  /** Tipo di velocità di `kias` (nome storico: è il valore nell'unità scelta): ias (default), tas, gs o mach. */
+  spd?: SpeedType;
   /** Minuti di attesa/combattimento su questo waypoint. */
   holdMin: number;
   /** Bloccato: non si sposta col mouse. */
@@ -162,6 +165,43 @@ export interface DcsLink {
   startTimeSec: number;
 }
 
+export const HOLDING_KINDS = [
+  { id: "holding", label: "Holding", color: "#4cc9f0" },
+  { id: "aar", label: "AAR (rifornimento)", color: "#2ee6a8" },
+  { id: "cap", label: "CAP", color: "#ffb020" },
+  { id: "orbit", label: "Orbita", color: "#c792ea" },
+] as const;
+export type HoldingKind = (typeof HOLDING_KINDS)[number]["id"];
+
+/** Hippodrome (holding/orbita). Se `wpId` è impostato il fix coincide col waypoint e la durata è la sua attesa. */
+export interface Holding {
+  id: string;
+  name: string;
+  kind: HoldingKind;
+  /** Fix (fine del tratto inbound). Con `wpId` è ignorato: vale la posizione del waypoint. */
+  lat: number;
+  lon: number;
+  /** Rotta vera di avvicinamento al fix (inbound), gradi. */
+  inboundDeg: number;
+  /** Lunghezza dei tratti rettilinei, NM. */
+  legNm: number;
+  /** Distanza tra i due tratti (diametro delle virate), NM. */
+  widthNm: number;
+  /** Virate a destra (orario) se true. */
+  clockwise: boolean;
+  color: string;
+  minAltFt?: number;
+  maxAltFt?: number;
+  freq?: string;
+  /** Durata in stazione, minuti (se `wpId` è impostato vale l'attesa del waypoint). */
+  onStationMin: number;
+  locked: boolean;
+  /** Waypoint (di qualunque volo) a cui è agganciato. */
+  wpId?: string;
+  /** Con `wpId`: la rotta inbound segue la tratta che arriva al waypoint. */
+  autoCourse?: boolean;
+}
+
 export interface Mission {
   version: 2;
   name: string;
@@ -175,6 +215,8 @@ export interface Mission {
   points: MapPoint[];
   /** Disegni liberi (frecce, testi...). Assente nei file vecchi. */
   drawings?: Drawing[];
+  /** Holding e orbite. Assente nei file vecchi. */
+  holdings?: Holding[];
   weather?: Weather;
   dcs?: DcsLink;
 }

@@ -1,3 +1,4 @@
+import { fmtSpeed } from "./speed";
 import type { Flight, FuelPlan, FuelUnit, Mission } from "./types";
 import { WP_KINDS, THREAT_KINDS, ZONE_KINDS, POINT_KINDS } from "./types";
 import type { FlightTimes } from "./timing";
@@ -87,7 +88,7 @@ export function buildPages(inp: KneeboardInput): Page[] {
     const be = m.bullseye ? fromReference(m.bullseye.lat, m.bullseye.lon, w.lat, w.lon) : null;
     return { tone: pf?.status, cells: [
       String(i + 1), `${w.name} (${kind})`, formatCoord(w.lat, w.lon, coordFormat),
-      `${w.altFt}${w.altRef === "agl" ? " AGL" : ""}`, i === 0 ? "—" : String(w.kias),
+      `${w.altFt}${w.altRef === "agl" ? " AGL" : ""}`, i === 0 ? "—" : fmtSpeed(w.spd, w.kias),
       l ? brg(toMagnetic(l.courseTrue, m.magVarDeg)) : "—", l ? String(Math.round(l.distNm)) : "—",
       clock !== undefined ? fmtClock(clock) : "—", pf ? (pf.status === "empty" ? "VUOTO" : fuel(pf.fuelRemainingLb, u)) : "—",
       be ? `${brg(toMagnetic(be.brgDeg, m.magVarDeg))}/${Math.round(be.distNm)}` : "—",
@@ -95,7 +96,7 @@ export function buildPages(inp: KneeboardInput): Page[] {
   });
   const columns: Column[] = [
     { title: "#", w: 50, align: "c" }, { title: "Nome", w: 190 }, { title: "Coordinate", w: 380 },
-    { title: "Quota", w: 100, align: "r" }, { title: "KIAS", w: 90, align: "r" },
+    { title: "Quota", w: 100, align: "r" }, { title: "Velocità", w: 90, align: "r" },
     { title: "Rotta°M", w: 110, align: "c" }, { title: "nm", w: 70, align: "r" },
     { title: "ETA", w: 130, align: "c" }, { title: `Fuel ${u}`, w: 130, align: "r" }, { title: "BULL", w: 130, align: "c" },
   ];

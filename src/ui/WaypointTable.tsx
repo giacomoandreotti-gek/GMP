@@ -1,3 +1,4 @@
+import { SPEED_TYPES, convertSpeed, fmtSpeed, speedInfo, type SpeedType } from "../core/speed";
 import type { Bullseye, Waypoint } from "../core/types";
 import { WP_KINDS, type WpKind } from "../core/types";
 import { fromReference, toMagnetic } from "../core/geo";
@@ -32,7 +33,7 @@ export function WaypointTable({ waypoints, selectedId, coordFormat, bullseye, ma
   }
   return (
     <table className="grid">
-      <thead><tr><th></th><th>#</th><th>Nome</th><th>Tipo</th><th>Coordinate</th><th>Quota ft</th><th>KIAS</th><th>Attesa min</th><th>{bullseye ? bullseye.name : "Bullseye"}</th><th></th></tr></thead>
+      <thead><tr><th></th><th>#</th><th>Nome</th><th>Tipo</th><th>Coordinate</th><th>Quota ft</th><th>Velocità</th><th>Attesa min</th><th>{bullseye ? bullseye.name : "Bullseye"}</th><th></th></tr></thead>
       <tbody>
         {waypoints.map((w, i) => (
           <tr key={w.id} className={w.id === selectedId ? "sel" : ""} onClick={() => onSelect(w.id)}>
@@ -55,9 +56,13 @@ export function WaypointTable({ waypoints, selectedId, coordFormat, bullseye, ma
                 onClick={(e) => { e.stopPropagation(); onApplyAll({ altFt: w.altFt, altRef: w.altRef === "agl" ? "agl" : undefined }); }}>⇊</button>
             </td>
             <td className="nw">
-              <Num w={60} step={10} min={80} max={700} value={w.kias} onChange={(v) => onChange(w.id, { kias: v })} />
-              <button className="applyall" title={`Imposta ${w.kias} KIAS su tutti i waypoint`}
-                onClick={(e) => { e.stopPropagation(); onApplyAll({ kias: w.kias }); }}>⇊</button>
+              <select className="spdtype" value={w.spd ?? "ias"} title="Tipo di velocità: indicata (IAS), vera (TAS), al suolo (GS) o Mach" data-f="spd"
+                onClick={(e) => e.stopPropagation()} onChange={(e) => { const to = e.target.value as SpeedType; onChange(w.id, { spd: to === "ias" ? undefined : to, kias: convertSpeed(w.spd, w.kias, to, w.altFt) }); }}>
+                {SPEED_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </select>
+              <Num w={60} step={speedInfo(w.spd).step} min={speedInfo(w.spd).min} max={speedInfo(w.spd).max} value={w.kias} onChange={(v) => onChange(w.id, { kias: v })} />
+              <button className="applyall" title={`Imposta ${fmtSpeed(w.spd, w.kias)} su tutti i waypoint`}
+                onClick={(e) => { e.stopPropagation(); onApplyAll({ kias: w.kias, spd: w.spd }); }}>⇊</button>
             </td>
             <td><Num w={60} step={1} min={0} max={600} value={w.holdMin} onChange={(v) => onChange(w.id, { holdMin: v })} /></td>
             <td className="mono">{bullseyeText(bullseye, w.lat, w.lon, magVarDeg)}</td>

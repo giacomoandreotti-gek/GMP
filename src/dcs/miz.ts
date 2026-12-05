@@ -3,6 +3,8 @@ import type { Bullseye, Flight, Mission, Threat, ThreatKind, Waypoint, WpKind, W
 import { DEFAULT_AIRCRAFT_ID } from "../core/aircraft";
 import { FLIGHT_COLORS, defaultWeather, newId, newMission } from "../core/mission";
 import { kiasToTas } from "../core/atmosphere";
+import { speedTas, tasToKias } from "../core/speed";
+export { tasToKias };
 import { windAt } from "../core/wind";
 import { asTable, bytesOfLatin1, fromBytes, latin1, listOf, numOf, parseLua, serializeLua, strOf, toBytes, type LuaTable, type LuaValue } from "./lua";
 import { dcsToLatLon, findTheatre, latLonToDcs, type Theatre } from "./theatres";
@@ -94,14 +96,6 @@ export function readMiz(bytes: Uint8Array, fileName: string): MizFile {
 }
 
 // ------------------------------------------------------------ conversioni
-
-/** KTAS → KIAS (inverso di kiasToTas, per bisezione). */
-export function tasToKias(tas: number, altFt: number): number {
-  let lo = 0, hi = tas + 1;
-  while (kiasToTas(hi, altFt) < tas) hi *= 2;
-  for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (kiasToTas(mid, altFt) < tas) lo = mid; else hi = mid; }
-  return (lo + hi) / 2;
-}
 
 const zuluMin = (localSec: number, tz: number) => (((localSec / 60 - tz * 60) % 1440) + 1440) % 1440;
 
@@ -325,7 +319,7 @@ export function exportToMiz(miz: MizFile, m: Mission): Uint8Array {
         pt.x = Math.round(xy.x * 1000) / 1000; pt.y = Math.round(xy.y * 1000) / 1000;
         pt.alt = Math.round(w.altFt / FT_PER_M * 100) / 100;
         pt.alt_type = toBytes(w.altRef === "agl" ? "RADIO" : "BARO"); // DCS: RADIO = sopra il suolo
-        if (i > 0 || !src) { pt.speed = Math.round(kiasToTas(w.kias, w.altFt) / KT_PER_MS * 1000) / 1000; pt.speed_locked = true; }
+        if (i > 0 || !src) { pt.speed = Math.round(speedTas(w.spd, w.kias, w.altFt) / KT_PER_MS * 1000) / 1000; pt.speed_locked = true; }
         if (w.name && !/^(WP|DEP|LND)/.test(w.name)) pt.name = toBytes(w.name);
       }
       out[String(i + 1)] = pt;

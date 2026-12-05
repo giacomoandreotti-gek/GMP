@@ -1,3 +1,4 @@
+import { fmtSpeed } from "./speed";
 import type { Mission } from "./types";
 import { POINT_KINDS, THREAT_KINDS, ZONE_KINDS } from "./types";
 import { circlePolygon } from "./geo";
@@ -55,7 +56,7 @@ export function toKml(m: Mission): string {
       o.push(`<Placemark><name>Rotta ${esc(f.callsign)}</name><styleUrl>#f${i}</styleUrl><LineString><altitudeMode>absolute</altitudeMode><coordinates>${
         f.waypoints.map((w) => `${num(w.lon)},${num(w.lat)},${num(w.altFt * FT)}`).join(" ")}</coordinates></LineString></Placemark>`);
     for (const w of f.waypoints)
-      o.push(`<Placemark><name>${esc(w.name)}</name><description>${esc(`${w.kind}, ${w.altFt} ft${w.altRef === "agl" ? " AGL" : ""}, ${w.kias} KIAS`)}</description><Point><altitudeMode>absolute</altitudeMode><coordinates>${num(w.lon)},${num(w.lat)},${num(w.altFt * FT)}</coordinates></Point></Placemark>`);
+      o.push(`<Placemark><name>${esc(w.name)}</name><description>${esc(`${w.kind}, ${w.altFt} ft${w.altRef === "agl" ? " AGL" : ""}, ${fmtSpeed(w.spd, w.kias)}`)}</description><Point><altitudeMode>absolute</altitudeMode><coordinates>${num(w.lon)},${num(w.lat)},${num(w.altFt * FT)}</coordinates></Point></Placemark>`);
     o.push(`</Folder>`);
   });
   if (m.threats.length) {

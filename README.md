@@ -39,6 +39,12 @@ GMP è sviluppato da zero (non deriva da CombatFlite).
 ## Finestre staccabili
 Ogni tool del dock destro ha **⧉ Stacca**: si apre in una finestra di sistema separata, ridimensionabile e spostabile su un altro monitor, sempre collegata alla missione (le modifiche sono immediate). **⇲ Riattacca** nella finestra, oppure un clic sull'icona del tool nel dock (segnata con ⧉), lo riporta com'era; chiudere la finestra la chiude soltanto.
 
+## Holding / orbite
+Tool **Holding** nel dock destro (staccabile e ridimensionabile). Si crea con **＋ Holding sulla mappa** oppure con il **tasto destro su un waypoint → Aggiungi holding**: in quel caso il fix è il waypoint, la rotta inbound è quella della tratta che vi arriva (si può rendere manuale) e la durata in stazione è l'attesa del waypoint (10 min di default), quindi tempi, carburante e Rehearsal ne tengono conto: in Rehearsal l'aereo percorre l'hippodrome. Parametri: nome, fix, rotta inbound (cursore), lunghezza e larghezza (con misure rapide 10×5, 20×10, 15×5, 50×20), virata destra/sinistra, colore, tipo (Holding, AAR, CAP, Orbita), quote min/max, frequenza, durata. Si possono bloccare, rinominare (tasto destro), eliminare (Canc) e trascinare (se non agganciati a un waypoint).
+
+## Profilo verticale
+Tool **Profilo verticale** nel dock destro (gruppo tool, staccabile e ridimensionabile): per il volo scelto mostra il terreno lungo la rotta (DEM online o HGT), la quota di volo (le quote AGL seguono il suolo), l'**MSA** di ogni tratta (terreno massimo nel corridoio ± NM + margine, arrotondato alle 100 ft), le **zone rosse** dove si vola sotto terreno + margine, le distanze per tratta e l'MSA totale. Margine, corridoio e passo sono regolabili; interruttori per ogni livello; **Salva PNG**. Non per uso navigazionale.
+
 ## Rehearsal
 Tool **Rehearsal** nel dock destro: simula la missione con un'icona F-16 per ogni volo che segue la rotta con orari di decollo/TOT, velocità, quote e soste dei waypoint. Play/pausa, 1×/4×/16×/64×, cursore del tempo, salto al decollo di un volo, etichette (callsign, quota, velocità) e filtro sul solo volo attivo. Con il pannello chiuso resta una barra comandi sulla mappa.
 

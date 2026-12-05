@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { DrawKind, Drawing, Flight, FuelUnit, MapPoint, Mission, PointKind, Threat, Waypoint, Zone } from "./core/types";
+import type { DrawKind, Drawing, Holding, Flight, FuelUnit, MapPoint, Mission, PointKind, Threat, ThreatKind, ZoneKind, Waypoint, Zone } from "./core/types";
 import { POINT_KINDS, THREAT_KINDS, ZONE_KINDS } from "./core/types";
 import { computeFuelPlan } from "./core/fuel";
 import { withMslAltitudes } from "./core/altref";
@@ -37,10 +37,14 @@ import { FuelPanel } from "./ui/FuelPanel";
 import { BullseyePanel, MissionPanel, WindPanel } from "./ui/MissionPanel";
 import { FlightPanel } from "./ui/FlightPanel";
 import { TimingPanel } from "./ui/TimingPanel";
+import { HoldingPanel } from "./ui/HoldingPanel";
+import { holdingPath, inboundCourse, newHolding, resolveHolding } from "./holding/holding";
+import { ProfilePanel } from "./ui/ProfilePanel";
 import { RehearsalPanel, RehearsalBar, type RehState } from "./ui/RehearsalPanel";
 import { buildTrack, firstTakeoff, rehearsalFeatures, trackRange } from "./rehearsal/rehearsal";
+import { WaypointInspector } from "./ui/WaypointInspector";
 import { PopupWindow } from "./ui/PopupWindow";
-import { ContextMenu, type CtxInfo } from "./ui/ContextMenu";
+import { MapMenu, ContextMenu, type CtxInfo } from "./ui/ContextMenu";
 import type { SortMode } from "./ui/KindFilter";
 import { PointsPanel } from "./ui/PointsPanel";
 import { ThreatsZonesPanel } from "./ui/ThreatsZonesPanel";
@@ -86,6 +90,7 @@ function initialPrefs(): Prefs {
 
 const TOOL_HINT: Record<Tool, string> = {
   none: "",
+  holding: "Holding: clic sulla mappa per posizionare il fix (Esc per annullare).",
   wp: "Clic sulla mappa per aggiungere un waypoint al volo attivo. Esc per uscire.",
   threat: "Clic sulla mappa per posizionare una minaccia. Esc per uscire.",
   point: "Clic sulla mappa per aggiungere un punto della categoria scelta. Esc per uscire.",
@@ -199,11 +204,12 @@ export default function App() {
   const insertZoneVertex = (id: string, i: number, lat: number, lon: number) => mapZone(id, (p) => [...p.slice(0, i), [lat, lon], ...p.slice(i)]);
   const removeZoneVertex = (id: string, i: number) => setMission((m) => ({ ...m, zones: m.zones.map((z) => (z.id === id && z.points.length > (z.open ? 2 : 3) ? { ...z, points: z.points.filter((_, k) => k !== i) } : z)) }));
   const moveZone = (id: string, dLat: number, dLon: number) => mapZone(id, (p) => p.map(([la, lo]) => [la + dLat, lo + dLon] as [number, number]));
+  const [zoneKindNext, setZoneKindNext] = useState<ZoneKind | undefined>(undefined);
   const finishZone = useCallback((asLine = false) => {
     if (zoneDraft.length < (asLine ? 2 : 3)) return;
-    setMission((m) => ({ ...m, zones: [...m.zones, asLine ? newZone(zoneDraft, m.zones.length + 1, "flot", true) : newZone(zoneDraft, m.zones.length + 1)] }));
+    setMission((m) => ({ ...m, zones: [...m.zones, asLine ? newZone(zoneDraft, m.zones.length + 1, "flot", true) : newZone(zoneDraft, m.zones.length + 1, zoneKindNext)] }));
     setZoneDraft([]); setTool("none");
-  }, [zoneDraft]);
+  }, [zoneDraft, zoneKindNext]);
   // ---- Disegni liberi ----
   const [drawKind, setDrawKind] = useState<DrawKind>("arrow");
   const [drawStyle, setDrawStyle] = useState<DrawStyle>({ color: "#ffffff", width: 3, size: 16, dash: "solid", opacity: 1, fillOpacity: 0.15, arrowStart: false, arrowEnd: false });
@@ -213,14 +219,42 @@ export default function App() {
   // Rehearsal: simulazione dei voli lungo le rotte, in base a decolli/TOT
   const [reh, setReh] = useState<RehState>({ on: false, t: 0, playing: false, speed: 16, labels: "full", only: null });
   const patchReh = (p: Partial<RehState>) => setReh((r) => ({ ...r, ...p }));
+  const holdings = mission.holdings ?? [];
+  const setHoldings = (fn: (d: Holding[]) => Holding[]) => setMission((m) => ({ ...m, holdings: fn(m.holdings ?? []) }));
+  const [selHolding, setSelHolding] = useState<string | null>(null);
+  useEffect(() => { if (selHolding && !holdings.some((h) => h.id === selHolding)) setSelHolding(null); }, [holdings, selHolding]);
+  /** Modifica un holding; se è agganciato a un waypoint, durata e posizione vivono nel waypoint. */
+  const changeHolding = (id: string, p: Partial<Holding>) => {
+    const h = holdings.find((x) => x.id === id); if (!h) return;
+    const r = resolveHolding(h, mission.flights);
+    const { onStationMin, lat, lon, ...rest } = p;
+    setMission((m) => {
+      let flights = m.flights;
+      if (r.wp && onStationMin !== undefined) flights = flights.map((f) => ({ ...f, waypoints: f.waypoints.map((w) => (w.id === r.wp!.id ? { ...w, holdMin: Math.max(0, onStationMin) } : w)) }));
+      const own: Partial<Holding> = { ...rest, ...(r.wp ? {} : { ...(onStationMin !== undefined ? { onStationMin } : {}), ...(lat !== undefined ? { lat, lon } : {}) }) };
+      if (rest.inboundDeg !== undefined && h.wpId) own.autoCourse = false;
+      return { ...m, flights, holdings: (m.holdings ?? []).map((x) => (x.id === id ? { ...x, ...own } : x)) };
+    });
+  };
+  /** Crea (o riapre) l'holding agganciato a un waypoint: fix = waypoint, rotta inbound = tratta che vi arriva. */
+  const addHoldingAtWp = (wpId: string) => {
+    const ex = holdings.find((h) => h.wpId === wpId);
+    if (ex) { openElem("holding", ex.id); return; }
+    const f = mission.flights.find((x) => x.waypoints.some((w) => w.id === wpId)); if (!f) return;
+    const i = f.waypoints.findIndex((w) => w.id === wpId), w = f.waypoints[i];
+    const h: Holding = { ...newHolding(w.lat, w.lon, inboundCourse(f.waypoints, i), "holding", `HOLD ${w.name}`.slice(0, 20)), wpId, autoCourse: true, onStationMin: w.holdMin > 0 ? w.holdMin : 10 };
+    setMission((m) => ({ ...m, holdings: [...(m.holdings ?? []), h], flights: w.holdMin > 0 ? m.flights : m.flights.map((fl) => ({ ...fl, waypoints: fl.waypoints.map((x) => (x.id === wpId ? { ...x, holdMin: h.onStationMin } : x)) })) }));
+    openElem("holding", h.id);
+  };
+  const holdViews = useMemo(() => holdings.map((h) => { const r = resolveHolding(h, mission.flights); return { h, lat: r.lat, lon: r.lon, inboundDeg: r.inboundDeg, linked: !!r.wp, onStationMin: r.onStationMin }; }), [holdings, mission.flights]);
   const [selDrawing, setSelDrawing] = useState<string | null>(null);
   const [selThreat, setSelThreat] = useState<string | null>(null);
   const [selBe, setSelBe] = useState(false);
-  type SelKind = "wp" | "threat" | "zone" | "point" | "bullseye" | "drawing";
+  type SelKind = "wp" | "threat" | "zone" | "point" | "bullseye" | "drawing" | "holding";
   /** Seleziona un solo elemento alla volta (gli altri vengono deselezionati). */
   const pick = (k: SelKind | null, id: string | null = null) => {
     setSelectedId(k === "wp" ? id : null); setSelThreat(k === "threat" ? id : null); setSelectedZoneId(k === "zone" ? id : null);
-    setSelectedPointId(k === "point" ? id : null); setSelBe(k === "bullseye"); setSelDrawing(k === "drawing" ? id : null);
+    setSelectedPointId(k === "point" ? id : null); setSelBe(k === "bullseye"); setSelDrawing(k === "drawing" ? id : null); setSelHolding(k === "holding" ? id : null);
   };
   const mapDrawing = (id: string, f: (pts: [number, number][]) => [number, number][]) => setDrawings((d) => d.map((x) => (x.id === id ? { ...x, points: f(x.points) } : x)));
   const moveDrawingVertex = (id: string, i: number, lat: number, lon: number) => mapDrawing(id, (p) => p.map((x, k) => (k === i ? [lat, lon] : x)));
@@ -260,7 +294,7 @@ export default function App() {
     el.addEventListener("pointermove", move); el.addEventListener("pointerup", up);
   };
 
-  const chooseTool = (t: Tool) => { setTool((cur) => (cur === t ? "none" : t)); setZoneDraft([]); setMeasure([]); setDrawPts([]); };
+  const chooseTool = (t: Tool) => { if (t === "zone") setZoneKindNext(undefined); setTool((cur) => (cur === t ? "none" : t)); setZoneDraft([]); setMeasure([]); setDrawPts([]); };
 
   const onMapClick = (lat: number, lon: number) => {
     switch (tool) {
@@ -281,6 +315,7 @@ export default function App() {
       }
       case "measure": setMeasure((m) => (m.length >= 2 ? [[lat, lon]] : [...m, [lat, lon]])); break;
       case "bullseye": patchMission({ bullseye: { name: "BULLSEYE", lat, lon, locked: false } }); setTool("none"); break;
+      case "holding": { const h = newHolding(lat, lon, 0, "holding", `HOLD${holdings.length + 1}`); setHoldings((hs) => [...hs, h]); pick("holding", h.id); setTool("none"); setDock("holding"); break; }
     }
   };
 
@@ -298,12 +333,13 @@ export default function App() {
         else if (selectedZoneId) { const z = mission.zones.find((x) => x.id === selectedZoneId); if (z && free(z.locked)) setMission((m) => ({ ...m, zones: m.zones.filter((x) => x.id !== selectedZoneId) })); }
         else if (selectedPointId) { const t = mission.points.find((x) => x.id === selectedPointId); if (t && free(t.locked)) setMission((m) => ({ ...m, points: m.points.filter((x) => x.id !== selectedPointId) })); }
         else if (selBe) { if (mission.bullseye && free(mission.bullseye.locked)) patchMission({ bullseye: null }); }
+        else if (selHolding) { const h = holdings.find((x) => x.id === selHolding); if (h && free(h.locked || !!h.wpId)) setHoldings((hs) => hs.filter((x) => x.id !== selHolding)); }
         else if (selDrawing) { const d = drawings.find((x) => x.id === selDrawing); if (d && free(d.locked)) setDrawings((ds) => ds.filter((x) => x.id !== selDrawing)); }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedId, selThreat, selectedZoneId, selectedPointId, selBe, selDrawing, mission, drawings, patchMission, removeWp, tool, finishZone, active, lockAll, drawKind, drawPts, drawStyle, zoneDraft]);
+  }, [selectedId, selThreat, selectedZoneId, selectedPointId, selBe, selDrawing, selHolding, holdings, mission, drawings, patchMission, removeWp, tool, finishZone, active, lockAll, drawKind, drawPts, drawStyle, zoneDraft]);
 
   // ---- Sorgenti mappa ----
   const attached = useRef(new Set<string>());
@@ -417,6 +453,7 @@ export default function App() {
   // --- LOS delle minacce sul terreno, cupole e cilindri 3D ---
   const [dock, setDock] = useState<DockId | null>(null);
   /** Doppio clic su un elemento della mappa: lo seleziona e apre la finestra corrispondente. */
+  const [mapCtx, setMapCtx] = useState<{ lat: number; lon: number; x: number; y: number } | null>(null);
   const [ctx, setCtx] = useState<{ kind: SelKind; id: string; x: number; y: number } | null>(null);
   const ctxElem = (k: SelKind, id: string): { title: string; name: string; locked: boolean } | null | undefined => {
     switch (k) {
@@ -425,6 +462,7 @@ export default function App() {
       case "zone": { const z = mission.zones.find((x) => x.id === id); return z && { title: "Zona", name: z.name, locked: z.locked }; }
       case "point": { const t = mission.points.find((x) => x.id === id); return t && { title: "Punto", name: t.name, locked: t.locked }; }
       case "bullseye": return mission.bullseye && { title: "Bullseye", name: mission.bullseye.name, locked: mission.bullseye.locked };
+      case "holding": { const h = holdings.find((x) => x.id === id); return h && { title: "Holding", name: h.name, locked: h.locked }; }
       case "drawing": { const d = drawings.find((x) => x.id === id); return d && { title: "Disegno", name: d.kind === "text" ? d.text ?? "" : d.name ?? "", locked: !!d.locked }; }
     }
   };
@@ -435,13 +473,14 @@ export default function App() {
       case "zone": changeZone(id, p); break;
       case "point": changePoint(id, p); break;
       case "bullseye": setMission((m) => (m.bullseye ? { ...m, bullseye: { ...m.bullseye, ...p } } : m)); break;
+      case "holding": changeHolding(id, p); break;
       case "drawing": setDrawings((ds) => ds.map((d) => (d.id !== id ? d : { ...d, ...(p.locked !== undefined ? { locked: p.locked } : {}), ...(p.name !== undefined ? (d.kind === "text" ? { text: p.name } : { name: p.name }) : {}) }))); break;
     }
   };
   const openElem = (k: SelKind, id: string) => {
     pick(k, id);
     if (k === "wp") { setPrefs((p) => ({ ...p, asideOpen: true })); setDock(null); }
-    else setDock(({ threat: "threats", zone: "threats", point: "points", bullseye: "bullseye", drawing: "draw" } as const)[k]);
+    else setDock(({ threat: "threats", zone: "threats", point: "points", bullseye: "bullseye", drawing: "draw", holding: "holding" } as const)[k]);
   };
   /** Finestre di sistema separate (una per tool staccato). */
   const [wins, setWins] = useState<Partial<Record<DockId, Window>>>({});
@@ -455,7 +494,7 @@ export default function App() {
   const forgetWin = (id: DockId) => setWins((p) => { const n = { ...p }; delete n[id]; return n; });
   const attach = (id: DockId) => { try { wins[id]?.close(); } catch { /* già chiusa */ } forgetWin(id); setDock(id); };
   useEffect(() => { const close = () => Object.values(wins).forEach((w) => { try { w?.close(); } catch { /* ok */ } }); window.addEventListener("beforeunload", close); return () => window.removeEventListener("beforeunload", close); }, [wins]);
-  const tracks = useMemo(() => { const s0 = firstTakeoff(views); return views.map((v) => buildTrack(v.flight, v.plan, s0)).filter((t): t is NonNullable<typeof t> => !!t); }, [views]);
+  const tracks = useMemo(() => { const s0 = firstTakeoff(views); const loops: Record<string, [number, number][]> = {}; for (const x of holdViews) if (x.h.wpId && x.linked) loops[x.h.wpId] = holdingPath({ lat: x.lat, lon: x.lon }, x.inboundDeg, x.h.legNm, x.h.widthNm, x.h.clockwise); return views.map((v) => buildTrack(v.flight, v.plan, s0, loops)).filter((t): t is NonNullable<typeof t> => !!t); }, [views, holdViews]);
   const rehRange = useMemo(() => trackRange(tracks), [tracks]);
   const rehLow = rehRange?.[0], rehHigh = rehRange?.[1];
   // all'apertura del tool: attiva il Rehearsal; tiene il tempo dentro l'intervallo dei voli
@@ -630,6 +669,11 @@ export default function App() {
     onPatch: (id: string, p: Partial<MapSource>) => setSources((l) => updateSource(l, id, p)), onFit: onFitSource };
   const panelFor = (id: DockId) => (<>
             {id === "rehearsal" && <RehearsalPanel tracks={tracks} range={rehRange} reh={reh} onReh={patchReh} activeId={active.id} />}
+            {id === "holding" && <HoldingPanel holdings={holdViews} selectedId={selHolding} onSelect={(id) => (id ? pick("holding", id) : setSelHolding(null))} coordFormat={coordFormat} lockAll={lockAll}
+              adding={tool === "holding"} onAdd={() => { setTool("holding"); setDock(null); }} onChange={changeHolding} onRemove={(id) => setHoldings((hs) => hs.filter((x) => x.id !== id))}
+              onUnlink={(id) => { const v = holdViews.find((x) => x.h.id === id); if (v) setHoldings((hs) => hs.map((x) => (x.id === id ? { ...x, wpId: undefined, autoCourse: undefined, lat: v.lat, lon: v.lon, inboundDeg: v.inboundDeg, onStationMin: v.onStationMin } : x))); }}
+              onFocus={(id) => { const v = holdViews.find((x) => x.h.id === id); if (v) { const p = holdingPath({ lat: v.lat, lon: v.lon }, v.inboundDeg, v.h.legNm, v.h.widthNm, v.h.clockwise); const la = p.map((x) => x[0]), lo = p.map((x) => x[1]); const pad = 0.03; fitTo([Math.min(...lo) - pad, Math.min(...la) - pad, Math.max(...lo) + pad, Math.max(...la) + pad]); } }} />}
+            {id === "profile" && <ProfilePanel flights={mission.flights} activeId={active.id} getSampler={getSampler} demKey={demMode} />}
             {id === "draw" && <DrawPanel selectedId={selDrawing} onSelect={setSelDrawing} drawings={drawings} activeKind={tool === "draw" ? drawKind : null} style={drawStyle} onStart={startDraw}
               onStyle={(p) => setDrawStyle((s) => ({ ...s, ...p }))} onChange={(id, p) => setDrawings((d) => d.map((x) => (x.id === id ? { ...x, ...p } : x)))}
               onRemove={(id) => setDrawings((d) => d.filter((x) => x.id !== id))} onClear={() => setDrawings(() => [])}
@@ -702,10 +746,19 @@ export default function App() {
       <input ref={fileInput} type="file" accept=".gmp,.json" hidden
         onChange={async (e) => { const f = e.target.files?.[0]; if (f) applyMissionText(await f.text()); e.target.value = ""; }} />
 
+      {mapCtx && <MapMenu x={mapCtx.x} y={mapCtx.y} pointKinds={POINT_KINDS} threatKinds={THREAT_KINDS} zoneKinds={ZONE_KINDS.filter((z) => z.id !== "flot")} defaultPoint={pointKind} onClose={() => setMapCtx(null)}
+        onWaypoint={() => { const wp = newWaypoint(mapCtx.lat, mapCtx.lon, active.waypoints.length, active.waypoints.at(-1)); setWps((w) => [...w, wp]); pick("wp", wp.id); }}
+        onPoint={(k) => { const pt = newPoint(mapCtx.lat, mapCtx.lon, mission.points.length + 1, k as PointKind); setMission((m) => ({ ...m, points: [...m.points, pt] })); pick("point", pt.id); }}
+        onThreat={(k) => { const t = newThreat(mapCtx.lat, mapCtx.lon, mission.threats.length + 1, k as ThreatKind); setMission((m) => ({ ...m, threats: [...m.threats, t] })); pick("threat", t.id); }}
+        onZone={(k) => { setZoneKindNext(k as ZoneKind); setZoneDraft([[mapCtx.lat, mapCtx.lon]]); setTool("zone"); }}
+        onHolding={() => { const h = newHolding(mapCtx.lat, mapCtx.lon, 0, "holding", `HOLD${holdings.length + 1}`); setHoldings((hs) => [...hs, h]); pick("holding", h.id); setDock("holding"); }} />}
       {ctx && (() => { const e = ctxElem(ctx.kind, ctx.id); return e ? (
         <ContextMenu x={ctx.x} y={ctx.y} key={`${ctx.kind}:${ctx.id}`}
-          wp={ctx.kind === "wp" ? (() => { const w = active.waypoints.find((x) => x.id === ctx.id); return w ? { altFt: w.altFt, altRef: w.altRef, kias: w.kias } : undefined; })() : undefined}
-          onWp={(patch) => changeWp(ctx.id, patch)} info={{ ...e, lockedByAll: lockAll } as CtxInfo} onClose={() => setCtx(null)}
+          wp={ctx.kind === "wp" ? (() => { const w = active.waypoints.find((x) => x.id === ctx.id); return w ? { altFt: w.altFt, altRef: w.altRef, kias: w.kias, spd: w.spd } : undefined; })() : undefined}
+          onWp={(patch) => changeWp(ctx.id, patch)} kinds={ctx.kind === "point" ? (() => { const t = mission.points.find((x) => x.id === ctx.id); return t ? { value: t.kind, options: POINT_KINDS, onChange: (k: string) => changePoint(ctx.id, { kind: k as PointKind }) } : undefined; })()
+            : ctx.kind === "threat" ? (() => { const t = mission.threats.find((x) => x.id === ctx.id); return t ? { value: t.kind, options: THREAT_KINDS, onChange: (k: string) => changeThreat(ctx.id, { kind: k as ThreatKind }) } : undefined; })()
+            : ctx.kind === "zone" ? (() => { const z = mission.zones.find((x) => x.id === ctx.id); return z ? { value: z.kind, options: ZONE_KINDS, onChange: (k: string) => changeZone(ctx.id, { kind: k as ZoneKind }) } : undefined; })() : undefined}
+          hasHolding={ctx.kind === "wp" && holdings.some((h) => h.wpId === ctx.id)} onAddHolding={ctx.kind === "wp" ? () => addHoldingAtWp(ctx.id) : undefined} info={{ ...e, lockedByAll: lockAll } as CtxInfo} onClose={() => setCtx(null)}
           onLock={() => ctxApply(ctx.kind, ctx.id, { locked: !e.locked })} onRename={(name) => ctxApply(ctx.kind, ctx.id, { name })} />) : null; })()}
       <LeftDock open={prefs.asideOpen} onToggle={() => setPrefs((p) => ({ ...p, asideOpen: !p.asideOpen }))} />
 
@@ -713,12 +766,16 @@ export default function App() {
         <MissionPanel mission={mission} coordFormat={coordFormat} onFormat={(f) => setPrefs((p) => ({ ...p, coordFormat: f }))} onChange={patchMission} />
         <FlightPanel flights={mission.flights} activeId={active.id} unit={unit} onSelect={(id) => { setActiveId(id); setSelectedId(null); }}
           wpTool={tool === "wp"} onWpTool={() => chooseTool("wp")} onAdd={addFlight} onDuplicate={duplicateFlight} onRemove={removeFlight} onChange={onFlightChange} />
+        <WaypointInspector waypoints={active.waypoints} selectedId={selectedId} leg={activeView.plan.legs.find((l) => l.toId === selectedId)}
+          clockMin={timed.find((t) => t.flight.id === active.id)?.times.clock.get(selectedId ?? "")} groundM={selectedId ? wpGround[selectedId] : undefined}
+          coordFormat={coordFormat} magVarDeg={mission.magVarDeg} wind={mission.wind} lockAll={lockAll} onSelect={(id) => pick("wp", id)} onChange={changeWp}
+          onApplyAll={(patch) => setWps((w) => w.map((x) => ({ ...x, ...patch })))} />
       </aside>
 
       <div className="vsplit" hidden={!prefs.asideOpen} onPointerDown={startDrag("v")} title="Trascina per allargare o restringere il pannello" />
 
       <main>
-        <MapView rehearsal={rehFeatures} drawings={drawings} drawDraft={drawDraft} onInsertWp={insertWp}
+        <MapView rehearsal={rehFeatures} drawings={drawings} holdings={holdViews} selectedHoldingId={selHolding} onSelectHolding={(id) => pick("holding", id)} onMoveHolding={(id, la, lo) => changeHolding(id, { lat: la, lon: lo })} drawDraft={drawDraft} onInsertWp={insertWp}
           selectedDrawingId={selDrawing} onSelectDrawing={(id) => (id ? pick("drawing", id) : setSelDrawing(null))} onMoveDrawingVertex={moveDrawingVertex} onMoveDrawing={moveDrawing} onInsertDrawingVertex={insertDrawingVertex} onRemoveDrawingVertex={removeDrawingVertex}
           onMoveDrawingText={(id, la, lo) => setDrawings((d) => d.map((x) => (x.id === id ? { ...x, points: [[la, lo]] } : x)))} losAreas={losAreas} volumes={volumes} airports={aeroGeo} navaids={navGeo} aeroShow={aeroShow} userPoints={dbGeo} userPointSel={dbSelPos} onSelectUserPoint={(layer, idx) => { setDbSel({ layer, idx }); setDock("pointdb"); }} airportSel={airport ? { lat: airport.lat, lon: airport.lon } : null}
           onSelectAirport={(id) => { setAirport(aero?.airports.find((a) => a.id === id) ?? null); if (id !== null) setDock("aero"); }} terrain={effTerrain} sources={readySources} flights={views} activeId={active.id} threats={visThreats} zones={visZones}
@@ -728,7 +785,7 @@ export default function App() {
           onMoveWp={(id, la, lo) => changeWp(id, { lat: la, lon: lo })} onMoveThreat={(id, la, lo) => changeThreat(id, { lat: la, lon: lo })}
           onMoveBullseye={(la, lo) => setMission((m) => (m.bullseye ? { ...m, bullseye: { ...m.bullseye, lat: la, lon: lo } } : m))}
           onSelectWp={(id) => pick("wp", id)} onSelectZone={(id) => (id ? pick("zone", id) : setSelectedZoneId(null))}
-          onOpen={openElem} onContextMenu={(k, id, x, y) => { pick(k, id); setCtx({ kind: k, id, x, y }); }} onDeselectAll={() => pick(null)} selectedThreatId={selThreat} onSelectThreat={(id) => pick("threat", id)} bullseyeSelected={selBe} onSelectBullseye={() => pick("bullseye")} onMoveZoneVertex={moveZoneVertex} onMoveZone={moveZone}
+          onOpen={openElem} onSelectFlight={(id) => { setActiveId(id); pick(null); }} onMapContext={(lat, lon, x, y) => { setCtx(null); setMapCtx({ lat, lon, x, y }); }} onContextMenu={(k, id, x, y) => { setMapCtx(null); pick(k, id); setCtx({ kind: k, id, x, y }); }} onDeselectAll={() => pick(null)} selectedThreatId={selThreat} onSelectThreat={(id) => pick("threat", id)} bullseyeSelected={selBe} onSelectBullseye={() => pick("bullseye")} onMoveZoneVertex={moveZoneVertex} onMoveZone={moveZone}
           onInsertZoneVertex={insertZoneVertex} onRemoveZoneVertex={removeZoneVertex} onCursor={(la, lo) => setCursor([la, lo])} />
         <div className="cursor">{curLabel}</div>
         {reh.on && rehRange && dock !== "rehearsal" && <RehearsalBar range={rehRange} reh={reh} onReh={patchReh} />}

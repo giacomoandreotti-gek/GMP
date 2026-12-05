@@ -1,6 +1,6 @@
 import type { Flight, FuelPlan, FuelStatus, LegResult, WaypointFuel, WindLayer } from "./types";
 import { distanceNm, initialBearing } from "./geo";
-import { kiasToTas } from "./atmosphere";
+import { resolveSpeed } from "./speed";
 import { windAt, windTriangle } from "./wind";
 import { baseFlow, getAircraft } from "./aircraft";
 import type { AircraftProfile } from "./types";
@@ -67,15 +67,16 @@ export function computeFuelPlan(m: Flight, wind: WindLayer[]): FuelPlan {
     for (let s = 0; s < SEGMENTS_PER_LEG; s++) {
       const f = (s + 0.5) / SEGMENTS_PER_LEG;
       const alt = a.altFt + dAlt * f;
-      const tas = kiasToTas(b.kias, alt);
       const w = windAt(wind, alt);
-      const tri = windTriangle(course, tas, w.dirFromDeg, w.speedKt);
+      const sp = resolveSpeed(b.spd, b.kias, alt, course, w.dirFromDeg, w.speedKt);
+      const tas = sp.tasKt;
+      const tri = { headingTrue: sp.headingTrue, gsKt: sp.gsKt, windExceedsTas: sp.windExceedsTas };
       if (tri.windExceedsTas && s === 0) {
         warnings.push(`Tratta ${a.name} → ${b.name}: vento superiore alla TAS, risultato non affidabile.`);
       }
       const segHr = dist / SEGMENTS_PER_LEG / tri.gsKt;
       const gross = empty + Math.max(0, fuel - legFuel);
-      legFuel += fuelFlowLbHr(p, alt, b.kias, gross, phase) * segHr;
+      legFuel += fuelFlowLbHr(p, alt, sp.kiasEq, gross, phase) * segHr;
       legTime += segHr * 60;
       tasSum += tas; gsSum += tri.gsKt; hdgSum += tri.headingTrue;
       wDirLast = w.dirFromDeg; wKtLast = w.speedKt;
